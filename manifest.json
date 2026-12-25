@@ -4,7 +4,7 @@
   "description": "Sunlit backyard top-down miniature RC combat racing. Drift for nitro, grab weapon crates, and upgrade 6 unlockable RC rigs across 6 tracks.",
   "start_url": "./index.html",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#1b2419",
   "theme_color": "#f59e0b"
 }

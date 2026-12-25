@@ -91,6 +91,7 @@ const els = {
   optTouch: document.getElementById("opt-touch"),
   optAutoGas: document.getElementById("opt-autogas"),
   btnMuteHud: document.getElementById("btn-mute-hud"),
+  btnMuteTitle: document.getElementById("btn-mute-title"),
 
   resultsTrophy: document.getElementById("results-trophy"),
   resultsTitle: document.getElementById("results-title"),
@@ -122,6 +123,7 @@ function fmtTime(sec) {
 function syncAudioAndTouch() {
   audio.setMuted(save.soundMuted);
   els.btnMuteHud.textContent = save.soundMuted ? "🔇" : "🔊";
+  if (els.btnMuteTitle) els.btnMuteTitle.textContent = save.soundMuted ? "🔇 SOUND OFF" : "🔊 MUTE";
   els.optSound.checked = !save.soundMuted;
 
   const showTouch = shouldShowTouch();
@@ -534,6 +536,14 @@ els.btnMuteHud.addEventListener("click", () => {
   persist();
   syncAudioAndTouch();
 });
+if (els.btnMuteTitle) {
+  els.btnMuteTitle.addEventListener("click", () => {
+    save.soundMuted = !save.soundMuted;
+    persist();
+    syncAudioAndTouch();
+    if (!save.soundMuted) audio.playClick();
+  });
+}
 
 els.optSound.addEventListener("change", () => {
   save.soundMuted = !els.optSound.checked;

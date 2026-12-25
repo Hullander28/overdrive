@@ -1220,3 +1220,353 @@ body.touch-active .weapon-hint {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==================== PHONE LANDSCAPE OPTIMIZATION ==================== */
+/* Short, wide phone viewports (667x375, 844x390, 915x412). Desktop 1280x720 is untouched. */
+@media (max-height: 520px), (orientation: landscape) and (max-width: 1024px) {
+  :root {
+    --ls-top: max(6px, env(safe-area-inset-top));
+    --ls-bottom: max(8px, env(safe-area-inset-bottom));
+    --ls-left: max(10px, env(safe-area-inset-left));
+    --ls-right: max(10px, env(safe-area-inset-right));
+  }
+
+  /* ---------- In-race HUD ---------- */
+  .hud-top-left {
+    top: var(--ls-top);
+    left: var(--ls-left);
+    gap: 6px;
+  }
+  .hud-pill {
+    padding: 3px 8px;
+    border-radius: 9px;
+    min-height: 36px;
+    align-items: center;
+    gap: 5px;
+  }
+  .hud-label { font-size: 9px; }
+  .hud-big { font-size: 17px; }
+  .hud-big small { font-size: 10px; }
+  .hud-sub { font-size: 11px; }
+  .hud-mono { font-size: 13px; }
+  .hud-top-center { top: 13%; }
+  .countdown { font-size: 56px; }
+  .race-banner { font-size: 20px; padding: 4px 16px; border-radius: 10px; }
+
+  .hud-top-right {
+    top: var(--ls-top);
+    right: var(--ls-right);
+    gap: 5px;
+  }
+  .hud-top-right-row { gap: 6px; }
+  .hud-cash { font-size: 14px; }
+  .hud-icon-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+    border-radius: 9px;
+  }
+  #minimap-canvas {
+    width: 116px;
+    height: 72px;
+    border-radius: 9px;
+  }
+
+  /* Armor / Nitro meters: compact, stacked above the thumbstick when touch is on */
+  .hud-bottom-left {
+    bottom: var(--ls-bottom);
+    left: var(--ls-left);
+    width: 170px;
+    gap: 4px;
+  }
+  .meter-row {
+    padding: 2px 7px;
+    border-radius: 8px;
+    gap: 6px;
+  }
+  .meter-icon { font-size: 11px; width: 14px; }
+  .meter-track { height: 8px; }
+  .drift-badge { font-size: 8px; padding: 1px 4px; }
+
+  body.touch-active .hud-bottom-left {
+    left: var(--ls-left);
+    bottom: calc(var(--ls-bottom) + 116px);
+    width: 150px;
+    gap: 3px;
+  }
+
+  /* Weapon box: compact pill */
+  .hud-bottom-right {
+    bottom: var(--ls-bottom);
+    right: var(--ls-right);
+  }
+  .weapon-box {
+    width: 150px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .weapon-header {
+    order: 2;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+  }
+  .weapon-name {
+    font-size: 10px;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+  .weapon-icon {
+    order: 1;
+    font-size: 20px;
+    line-height: 1;
+    margin: 0;
+  }
+  .weapon-hint { display: none; }
+  .weapon-pip { width: 6px; height: 6px; }
+
+  /* Dock the active weapon directly above the thumb-arc buttons */
+  body.touch-active .hud-bottom-right {
+    right: var(--ls-right);
+    bottom: calc(var(--ls-bottom) + 146px);
+  }
+  body.touch-active .weapon-box {
+    width: 156px;
+    padding: 4px 10px;
+  }
+
+  /* ---------- Touch controls ---------- */
+  .touch-left {
+    bottom: var(--ls-bottom);
+    left: var(--ls-left);
+  }
+  .joystick { width: 108px; height: 108px; }
+  .joystick-puck {
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+  }
+
+  /* Ergonomic thumb arc: FIRE in the corner, NITRO left of it, DRIFT up-left */
+  .touch-right {
+    right: var(--ls-right);
+    bottom: var(--ls-bottom);
+    display: block;
+    width: 212px;
+    height: 140px;
+  }
+  .touch-right .touch-btn { position: absolute; }
+  .touch-right .fire-btn {
+    right: 0;
+    bottom: 0;
+    width: 70px;
+    height: 70px;
+    font-size: 20px;
+  }
+  .touch-right .nitro-btn {
+    right: 84px;
+    bottom: 6px;
+    width: 58px;
+    height: 58px;
+    font-size: 16px;
+  }
+  .touch-right .drift-btn {
+    right: 118px;
+    bottom: 78px;
+    width: 58px;
+    height: 58px;
+    font-size: 11px;
+  }
+  .action-btn small { font-size: 8px; }
+
+  /* ---------- Overlay screens: respect notches ---------- */
+  .overlay-screen {
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .btn { min-height: 36px; padding: 7px 16px; font-size: 13px; border-radius: 10px; }
+  .btn-lg { padding: 8px 22px; font-size: 14px; }
+  .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 11px; }
+
+  /* ---------- Title ---------- */
+  .title-card {
+    width: min(620px, 100%);
+    max-height: 100%;
+    padding: 10px 18px 12px;
+    border-radius: 16px;
+  }
+  .title-badge { font-size: 9px; padding: 3px 10px; margin-bottom: 5px; }
+  .game-logo { font-size: 42px; }
+  .title-sub { margin: 5px auto 8px; font-size: 11px; line-height: 1.3; }
+  .title-stats-row { gap: 8px; margin-bottom: 9px; flex-wrap: nowrap; }
+  .stat-chip { padding: 3px 12px; min-width: 96px; border-radius: 8px; }
+  .stat-chip span { font-size: 9px; }
+  .stat-chip strong { font-size: 14px; }
+  .title-actions { gap: 8px; margin-bottom: 0; flex-wrap: nowrap; }
+  .controls-strip { display: none; }
+
+  /* ---------- Panels ---------- */
+  .panel-shell {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    padding: 7px 10px 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  .panel-header { gap: 8px; min-height: 36px; }
+  .panel-header h2 { font-size: 15px; }
+  .header-cash { font-size: 13px; padding: 4px 10px; border-radius: 8px; }
+
+  /* ---------- Track select: 3x2 ---------- */
+  .tracks-grid {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding-right: 0;
+  }
+  .track-card {
+    padding: 5px 6px 6px;
+    gap: 3px;
+    border-radius: 10px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .track-card:hover { transform: none; }
+  .track-thumb { height: auto; flex: 1 1 0; min-height: 34px; border-radius: 7px; object-fit: cover; }
+  .track-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-meta { flex-direction: column; align-items: flex-start; gap: 0; }
+  .track-name { max-width: 100%; }
+  .track-theme { font-size: 8px; white-space: nowrap; }
+  .track-desc { display: none; }
+  .track-purse { font-size: 10px; white-space: nowrap; }
+  .track-footer .btn { min-height: 30px; }
+
+  /* ---------- Garage: 2 columns ---------- */
+  .garage-body {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .garage-left { gap: 5px; min-height: 0; }
+  .turntable-wrap { flex: 1 1 0; min-height: 70px; border-radius: 10px; }
+  #garage-preview-canvas { height: 100%; }
+  .car-title-overlay { padding: 12px 10px 5px; }
+  .garage-car-name { font-size: 16px; }
+  .garage-car-role { font-size: 10px; }
+  .car-perk-badge { top: 6px; right: 6px; font-size: 8px; padding: 2px 6px; }
+  .car-stats-box { padding: 4px 8px; gap: 2px; border-radius: 9px; }
+  .stat-row { grid-template-columns: 62px 1fr 26px; gap: 6px; font-size: 9px; }
+  .stat-bar-bg { height: 6px; }
+  .car-action-row { gap: 6px; }
+  .car-action-row .btn { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+
+  .garage-right { gap: 4px; min-height: 0; }
+  .section-label { font-size: 9px; }
+  .roster-strip {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .roster-pill { padding: 3px 7px; border-radius: 8px; min-height: 34px; justify-content: center; }
+  .roster-pill-top { font-size: 11px; }
+  .roster-swatch { width: 11px; height: 11px; }
+  .roster-pill-sub { font-size: 8px; }
+  .upgrades-list {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    flex: 1;
+    min-height: 0;
+  }
+  .upgrade-card { padding: 4px 7px; gap: 3px; border-radius: 9px; justify-content: center; min-height: 0; }
+  .upgrade-top { font-size: 11px; }
+  .upgrade-desc { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .upgrade-pip { height: 4px; }
+  .upgrade-card .btn { min-height: 30px; padding: 4px 8px; }
+
+  /* ---------- Pause: horizontal ---------- */
+  .modal-card {
+    width: min(640px, 100%);
+    max-height: 100%;
+    padding: 10px 16px 12px;
+    border-radius: 16px;
+  }
+  .modal-card h2 { font-size: 18px; margin: 0 0 8px; }
+  #screen-pause .modal-card {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    column-gap: 14px;
+    align-items: center;
+  }
+  #screen-pause .modal-card h2 { grid-column: 1 / -1; }
+  #screen-pause .modal-toggles { margin-bottom: 0; gap: 6px; }
+  #screen-pause .toggle-row { padding: 6px 10px; font-size: 12px; min-height: 34px; }
+  #screen-pause .modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  /* ---------- Podium results: horizontal ---------- */
+  .results-card {
+    width: min(720px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    row-gap: 4px;
+    align-content: center;
+    text-align: center;
+  }
+  .results-trophy { grid-column: 1; font-size: 28px; margin: 0; }
+  .results-card h2 { grid-column: 1; margin: 0; }
+  .results-sub { grid-column: 1; margin-bottom: 4px; font-size: 11px; }
+  .standings-list { grid-column: 1; margin-bottom: 0; gap: 3px; }
+  .standing-row { padding: 3px 10px; font-size: 11px; }
+  .payout-box {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    align-self: stretch;
+    justify-content: center;
+    margin-bottom: 0;
+    padding: 6px 10px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .payout-total { font-size: 13px; padding-top: 4px; }
+  .unlock-note { grid-column: 2; margin-bottom: 0; padding: 4px 8px; font-size: 10px; }
+  .results-actions {
+    grid-column: 2;
+    grid-row: 4 / 6;
+    align-content: center;
+    gap: 6px;
+  }
+  .results-actions .btn { min-height: 36px; }
+}
+
+/* Very short landscape (667x375 and below): squeeze a little more */
+@media (max-height: 380px) and (orientation: landscape) {
+  .game-logo { font-size: 38px; }
+  .title-card { padding: 8px 16px 10px; }
+  .joystick { width: 104px; height: 104px; }
+  body.touch-active .hud-bottom-left { bottom: calc(var(--ls-bottom) + 112px); }
+  .touch-right .drift-btn { bottom: 74px; }
+  body.touch-active .hud-bottom-right { bottom: calc(var(--ls-bottom) + 140px); }
+  .upgrade-desc { display: none; }
+}
+
+
+/* Hide in-race touch controls while the pause menu is open (phone landscape) */
+@media (max-height: 520px), (orientation: landscape) and (max-width: 1024px) {
+  body:has(#screen-pause:not(.hidden)) #touch-controls { visibility: hidden; }
+}
