@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#f59e0b" />
+  <title>OVERDRIVE — Miniature RC Combat Racer</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- IN-RACE HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-left">
+        <div class="hud-pill hud-pos">
+          <span class="hud-label">POS</span>
+          <span id="hud-pos-val" class="hud-big">1<small>ST</small></span>
+          <span id="hud-pos-total" class="hud-sub">/4</span>
+        </div>
+        <div class="hud-pill hud-lap">
+          <span class="hud-label">LAP</span>
+          <span id="hud-lap-val" class="hud-big">1<small>/3</small></span>
+        </div>
+        <div class="hud-pill hud-time">
+          <span class="hud-label">TIME</span>
+          <span id="hud-time-val" class="hud-mono">0:00.0</span>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="hud-countdown" class="countdown hidden">3</div>
+        <div id="hud-banner" class="race-banner hidden">FINAL LAP!</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-top-right-row">
+          <div class="hud-pill hud-cash">
+            <span class="cash-icon">$</span>
+            <span id="hud-cash-val">0</span>
+          </div>
+          <button id="btn-mute-hud" class="hud-icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+          <button id="btn-pause-hud" class="hud-icon-btn" title="Pause (Esc/P)" aria-label="Pause">⏸</button>
+        </div>
+        <canvas id="minimap-canvas" width="150" height="112"></canvas>
+      </div>
+
+      <div class="hud-bottom-left">
+        <div class="meter-row">
+          <span class="meter-icon armor-icon">🛡</span>
+          <div class="meter-track">
+            <div id="hud-armor-bar" class="meter-fill armor-fill" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="meter-row">
+          <span class="meter-icon nitro-icon">⚡</span>
+          <div class="meter-track">
+            <div id="hud-nitro-bar" class="meter-fill nitro-fill" style="width:35%"></div>
+          </div>
+          <span id="hud-drift-badge" class="drift-badge hidden">DRIFT!</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom-right">
+        <div id="hud-weapon-box" class="weapon-box empty">
+          <div class="weapon-header">
+            <span id="hud-weapon-name" class="weapon-name">NO WEAPON</span>
+            <div id="hud-weapon-pips" class="weapon-pips"></div>
+          </div>
+          <div id="hud-weapon-icon" class="weapon-icon">📦</div>
+          <div class="weapon-hint">E / X / FIRE</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOUCH CONTROLS OVERLAY -->
+    <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+      <div class="touch-left">
+        <button id="touch-left" class="touch-btn steer-btn" data-action="left" aria-label="Steer Left">◀</button>
+        <button id="touch-right" class="touch-btn steer-btn" data-action="right" aria-label="Steer Right">▶</button>
+      </div>
+      <div class="touch-right">
+        <button id="touch-drift" class="touch-btn action-btn drift-btn" data-action="drift">DRIFT</button>
+        <button id="touch-nitro" class="touch-btn action-btn nitro-btn" data-action="nitro">⚡<small>NITRO</small></button>
+        <button id="touch-fire" class="touch-btn action-btn fire-btn" data-action="fire">🚀<small>FIRE</small></button>
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <div id="screen-title" class="screen overlay-screen">
+      <div class="title-card">
+        <div class="title-badge">SUNLIT MINIATURE RC COMBAT RACER</div>
+        <h1 class="game-logo">OVER<span>DRIVE</span></h1>
+        <p class="title-sub">Drift for nitro. Smash crates for hood rockets, oil slicks, mines &amp; shockwaves. Upgrade 6 custom RC rigs across 6 backyard circuits.</p>
+        <div class="title-stats-row">
+          <div class="stat-chip"><span>CASH</span><strong id="title-cash">$0</strong></div>
+          <div class="stat-chip"><span>ACTIVE RIG</span><strong id="title-car">STINGER</strong></div>
+          <div class="stat-chip"><span>TRACKS</span><strong id="title-tracks">2 / 6</strong></div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-quick-race" class="btn btn-primary btn-lg">RACE NOW</button>
+          <button id="btn-open-tracks" class="btn btn-secondary">TRACKS (6)</button>
+          <button id="btn-open-garage" class="btn btn-accent">GARAGE</button>
+        </div>
+        <div class="controls-strip">
+          <span><b>PC:</b> WASD/Arrows • Space Drift • Shift Nitro • E Fire</span>
+          <span><b>Touch:</b> Auto-Gas + Steer/Drift/Nitro/Fire</span>
+          <span><b>Deck/Pad:</b> Stick • RT Gas • LT Drift • X Fire • Y Nitro</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TRACK SELECT SCREEN -->
+    <div id="screen-tracks" class="screen overlay-screen hidden">
+      <div class="panel-shell">
+        <div class="panel-header">
+          <button id="btn-tracks-back" class="btn btn-ghost btn-sm">← BACK</button>
+          <h2>SELECT CIRCUIT</h2>
+          <div class="header-cash">$<span id="tracks-cash">0</span></div>
+        </div>
+        <div id="tracks-grid" class="tracks-grid"></div>
+      </div>
+    </div>
+
+    <!-- GARAGE SCREEN -->
+    <div id="screen-garage" class="screen overlay-screen hidden">
+      <div class="panel-shell garage-shell">
+        <div class="panel-header">
+          <button id="btn-garage-back" class="btn btn-ghost btn-sm">← BACK</button>
+          <h2>RC GARAGE &amp; UPGRADES</h2>
+          <div class="header-cash">$<span id="garage-cash">0</span></div>
+        </div>
+        <div class="garage-body">
+          <div class="garage-left">
+            <div class="turntable-wrap">
+              <canvas id="garage-preview-canvas" width="380" height="240"></canvas>
+              <div class="car-title-overlay">
+                <div id="garage-car-name" class="garage-car-name">STINGER</div>
+                <div id="garage-car-role" class="garage-car-role">Starter Buggy • Balanced</div>
+              </div>
+              <div id="garage-car-perk" class="car-perk-badge hidden">2x WEAPON CHARGES</div>
+            </div>
+            <div id="garage-car-stats" class="car-stats-box"></div>
+            <div id="garage-car-action" class="car-action-row"></div>
+          </div>
+          <div class="garage-right">
+            <div class="section-label">SELECT RC RIG</div>
+            <div id="garage-roster-strip" class="roster-strip"></div>
+            <div class="section-label">PERFORMANCE UPGRADES (5 TIERS)</div>
+            <div id="garage-upgrades-list" class="upgrades-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE SCREEN -->
+    <div id="screen-pause" class="screen overlay-screen hidden">
+      <div class="modal-card">
+        <h2>RACE PAUSED</h2>
+        <div class="modal-toggles">
+          <label class="toggle-row">
+            <span>Sound Effects</span>
+            <input type="checkbox" id="opt-sound" checked />
+          </label>
+          <label class="toggle-row">
+            <span>On-Screen Touch Controls</span>
+            <input type="checkbox" id="opt-touch" />
+          </label>
+          <label class="toggle-row">
+            <span>Auto-Gas (Hands-Free Throttle)</span>
+            <input type="checkbox" id="opt-autogas" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn btn-primary">RESUME</button>
+          <button id="btn-restart" class="btn btn-secondary">RESTART RACE</button>
+          <button id="btn-pause-garage" class="btn btn-accent">GARAGE</button>
+          <button id="btn-exit-menu" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PODIUM RESULTS SCREEN -->
+    <div id="screen-results" class="screen overlay-screen hidden">
+      <div class="modal-card results-card">
+        <div id="results-trophy" class="results-trophy">🏆</div>
+        <h2 id="results-title">1ST PLACE!</h2>
+        <div id="results-track-sub" class="results-sub">Patio Hairpin • 3 Laps</div>
+        <div id="results-standings" class="standings-list"></div>
+        <div id="results-payout" class="payout-box"></div>
+        <div id="results-unlock-note" class="unlock-note hidden"></div>
+        <div class="modal-actions results-actions">
+          <button id="btn-results-next" class="btn btn-primary">NEXT TRACK</button>
+          <button id="btn-results-garage" class="btn btn-accent">GARAGE</button>
+          <button id="btn-results-retry" class="btn btn-secondary">RACE AGAIN</button>
+          <button id="btn-results-menu" class="btn btn-ghost">TRACKS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/ui.js"></script>
+</body>
+</html>
