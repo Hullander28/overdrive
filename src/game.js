@@ -1,8 +1,7 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
 import { CARS, TRACKS, WEAPONS, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js";
-import { getSurfacePattern, drawCone, drawRamp, drawOilSlick, drawPuddle, drawMine, drawCrate, drawProp } from "./textures.js";
-import { drawRCCar } from "./cars.js";
+import { Renderer3D } from "./renderer3d.js";
 import { audio } from "./audio.js";
 
 const WORLD_W = 2200;
@@ -88,7 +87,8 @@ export function buildTrackGeometry(trackDef) {
 export class OverdriveGame {
   constructor(canvas, minimapCanvas, callbacks) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.renderer3d = new Renderer3D(canvas);
+    window.__overdriveGame = this;
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas.getContext("2d");
     this.cb = callbacks;
@@ -135,14 +135,12 @@ export class OverdriveGame {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
     this.viewW = w;
     this.viewH = h;
-    this.dpr = dpr;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    if (this.renderer3d) this.renderer3d.resize();
   }
 
   _bindKeyboard() {
@@ -228,7 +226,7 @@ export class OverdriveGame {
   _setupRace(trackDef, playerCarDef, allUpgrades, isAttract) {
     this.trackDef = trackDef;
     this.geo = buildTrackGeometry(trackDef);
-    this._bakeTrackCanvas();
+    // 3D track built after crates are spawned below
 
     this.raceTime = 0;
     this.bannerTimer = 0;
@@ -320,6 +318,7 @@ export class OverdriveGame {
     this.player = this.cars[0];
     this.cam.x = this.player.x;
     this.cam.y = this.player.y;
+    this.renderer3d.buildTrack(this.trackDef, this.geo, this.crates);
   }
 
   _bakeTrackCanvas() {
@@ -1264,101 +1263,16 @@ export class OverdriveGame {
   }
 
   render() {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-    ctx.fillStyle = "#182216";
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
-
-    if (!this.bgCanvas) {
-      ctx.restore();
-      return;
+    if (this.renderer3d && this.geo) {
+      this.renderer3d.syncAndRender(this);
     }
-
-    const sx = (Math.random() - 0.5) * this.shake;
-    const sy = (Math.random() - 0.5) * this.shake;
-
-    ctx.save();
-    ctx.translate(this.viewW / 2 + sx, this.viewH / 2 + sy);
-    ctx.scale(this.cam.zoom, this.cam.zoom);
-    ctx.translate(-this.cam.x, -this.cam.y);
-
-    // 1. Pre-baked sunlit diorama track
-    ctx.drawImage(this.bgCanvas, 0, 0);
-
-    // 2. Fading tire skidmarks
-    ctx.fillStyle = "rgba(18, 18, 22, 0.34)";
-    for (const sk of this.skids) {
-      ctx.fillRect(sk.x - 2.5, sk.y - 2.5, 5, 5);
-    }
-
-    // 3. Dropped oil slicks & proximity mines
-    for (const o of this.oils) drawOilSlick(ctx, o.x, o.y, o.radius, false);
-    for (const m of this.mines) drawMine(ctx, m, this.time);
-
-    // 4. Glowing weapon crates
-    for (const cr of this.crates) drawCrate(ctx, cr, this.time);
-
-    // 5. RC Cars (sorted by Z height so jumping cars draw cleanly on top!)
-    const drawOrder = [...this.cars].sort((a, b) => a.z - b.z);
-    for (const car of drawOrder) {
-      drawRCCar(ctx, car, this.time);
-    }
-
-    // 6. Active Hood Rockets
-    for (const p of this.projectiles) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle);
-      ctx.fillStyle = "#f97316";
-      ctx.beginPath(); ctx.ellipse(-7, 0, 7, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#e2e8f0";
-      ctx.fillRect(-5, -2.5, 11, 5);
-      ctx.fillStyle = "#dc2626";
-      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(5, -3); ctx.lineTo(5, 3); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-
-    // 7. Shockwave Pulse Rings
-    for (const sw of this.shockwaves) {
-      const alpha = Math.max(0, 1 - sw.r / sw.maxR);
-      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
-      ctx.lineWidth = 6 * alpha + 2;
-      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.8).toFixed(2)})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r * 0.85, 0, Math.PI * 2); ctx.stroke();
-    }
-
-    // 8. Particles
-    for (const pt of this.particles) {
-      const a = Math.max(0, pt.life / pt.maxLife);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = pt.color;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * a + 1, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // 9. Floating combat callouts
-    ctx.font = "900 18px 'Segoe UI', system-ui, sans-serif";
-    ctx.textAlign = "center";
-    for (const co of this.callouts) {
-      const a = Math.min(1, co.life / 0.35);
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = "rgba(15,23,42,0.9)";
-      ctx.lineWidth = 4;
-      ctx.strokeText(co.text, co.x, co.y);
-      ctx.fillStyle = co.color;
-      ctx.fillText(co.text, co.x, co.y);
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.restore();
-    ctx.restore();
-
     if (this.mode === "racing" || this.mode === "countdown") {
       this._renderMinimap();
     }
+  }
+
+  getRenderStats() {
+    return this.renderer3d ? this.renderer3d.getStats() : { drawCalls: 0, triangles: 0 };
   }
 
   _renderMinimap() {
