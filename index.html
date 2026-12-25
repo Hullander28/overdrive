@@ -81,8 +81,20 @@
     <!-- TOUCH CONTROLS OVERLAY -->
     <div id="touch-controls" class="hidden" aria-label="Touch Controls">
       <div class="touch-left">
-        <button id="touch-left" class="touch-btn steer-btn" data-action="left" aria-label="Steer Left">◀</button>
-        <button id="touch-right" class="touch-btn steer-btn" data-action="right" aria-label="Steer Right">▶</button>
+        <div id="touch-joystick" class="joystick" role="application" aria-label="Steering joystick">
+          <div class="joystick-base">
+            <span class="joy-tick tick-up"></span>
+            <span class="joy-tick tick-down"></span>
+            <span class="joy-tick tick-left"></span>
+            <span class="joy-tick tick-right"></span>
+            <span class="joy-tick tick-diag d1"></span>
+            <span class="joy-tick tick-diag d2"></span>
+            <span class="joy-tick tick-diag d3"></span>
+            <span class="joy-tick tick-diag d4"></span>
+            <div class="joystick-ring"></div>
+            <div id="joystick-puck" class="joystick-puck"></div>
+          </div>
+        </div>
       </div>
       <div class="touch-right">
         <button id="touch-drift" class="touch-btn action-btn drift-btn" data-action="drift">DRIFT</button>
@@ -109,7 +121,7 @@
         </div>
         <div class="controls-strip">
           <span><b>PC:</b> WASD/Arrows • Space Drift • Shift Nitro • E Fire</span>
-          <span><b>Touch:</b> Auto-Gas + Steer/Drift/Nitro/Fire</span>
+          <span><b>Touch:</b> Auto-Gas + Joystick Steer/Drift/Nitro/Fire</span>
           <span><b>Deck/Pad:</b> Stick • RT Gas • LT Drift • X Fire • Y Nitro</span>
         </div>
       </div>

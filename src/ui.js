@@ -235,14 +235,20 @@ function drawTrackThumb(canvas, trackDef) {
 
   const geo = buildTrackGeometry(trackDef);
   const pad = 14;
-  const sx = (w - pad * 2) / 2200;
-  const sy = (h - pad * 2) / 1500;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const s of geo.samples) { minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y); }
+  const m = trackDef.roadWidth * 0.7;
+  minX -= m; maxX += m; minY -= m; maxY += m;
+  const fit = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxY - minY));
+  const ox = (w - (maxX - minX) * fit) / 2 - minX * fit;
+  const oy = (h - (maxY - minY) * fit) / 2 - minY * fit;
+  const sx = fit, sy = fit;
   ctx.strokeStyle = roadCol[trackDef.theme] || "#ccc";
   ctx.lineWidth = 10;
   ctx.lineJoin = "round";
   ctx.beginPath();
   geo.samples.forEach((s, i) => {
-    const x = pad + s.x * sx, y = pad + s.y * sy;
+    const x = ox + s.x * sx, y = oy + s.y * sy;
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.closePath();
@@ -578,6 +584,67 @@ document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
   btn.addEventListener("pointercancel", up);
   btn.addEventListener("pointerleave", up);
 });
+
+// Virtual thumbstick — isolated pointer tracking so it never interferes with DRIFT / NITRO / FIRE
+(() => {
+  const joy = document.getElementById("touch-joystick");
+  const puck = document.getElementById("joystick-puck");
+  if (!joy || !puck) return;
+  let activeId = null;
+
+  const radius = () => {
+    const rect = joy.getBoundingClientRect();
+    const puckR = puck.getBoundingClientRect().width / 2;
+    return Math.max(20, rect.width / 2 - puckR + 6);
+  };
+
+  const movePuck = (e) => {
+    const rect = joy.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = e.clientX - cx;
+    let dy = e.clientY - cy;
+    const R = radius();
+    const dist = Math.hypot(dx, dy);
+    if (dist > R) {
+      dx = (dx / dist) * R;
+      dy = (dy / dist) * R;
+    }
+    puck.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    game.setTouchStick(dx / R, dy / R, true);
+    joy.dataset.px = dx.toFixed(1);
+    joy.dataset.py = dy.toFixed(1);
+  };
+
+  const release = (e) => {
+    if (activeId === null || (e && e.pointerId !== activeId)) return;
+    activeId = null;
+    joy.classList.remove("active");
+    puck.style.transform = "translate(0px, 0px)";
+    joy.dataset.px = "0";
+    joy.dataset.py = "0";
+    game.setTouchStick(0, 0, false);
+  };
+
+  joy.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (activeId !== null) return; // ignore extra fingers on the stick
+    activeId = e.pointerId;
+    try { joy.setPointerCapture(e.pointerId); } catch (_) {}
+    joy.classList.add("active");
+    movePuck(e);
+  });
+  joy.addEventListener("pointermove", (e) => {
+    if (activeId === null || e.pointerId !== activeId) return;
+    e.preventDefault();
+    movePuck(e);
+  });
+  joy.addEventListener("pointerup", release);
+  joy.addEventListener("pointercancel", release);
+  joy.addEventListener("lostpointercapture", release);
+  // Expose for QA
+  window.__joystickReset = () => release(null);
+})();
 
 // Expose clean QA inspection & automation hook
 window.OVERDRIVE_DEBUG = {

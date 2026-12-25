@@ -13,8 +13,7 @@ import {
 } from "./textures3d.js";
 import { createRCCarMesh } from "./cars3d.js";
 
-const WORLD_W = 2200;
-const WORLD_H = 1500;
+import { WORLD_W, WORLD_H } from "./data.js";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -488,7 +487,7 @@ function buildDioramaPerimeter(theme) {
   const woodMat = makeStd(theme === "garage" ? 0x64748b : 0x8b5e3c, 0.86);
   const postMat = makeStd(theme === "garage" ? 0x334155 : 0x6b4423, 0.9);
 
-  // Fence rails & posts around the 2200 x 1500 yard perimeter
+  // Fence rails & posts around the expanded yard perimeter
   const minX = 70, maxX = WORLD_W - 70, minZ = 70, maxZ = WORLD_H - 70;
   const h = theme === "garage" ? 58 : 42;
 
@@ -550,7 +549,7 @@ function buildDioramaPerimeter(theme) {
 
   // Backyard workbench with blue toolbox in opposite top-right corner (concept_c_toy_rc.png!)
   const bench = new THREE.Group();
-  bench.position.set(1920, 0, 155);
+  bench.position.set(WORLD_W - 280, 0, 155);
   const top = new THREE.Mesh(sharedGeo.box, woodMat);
   top.position.y = 34;
   top.scale.set(140, 8, 56);
@@ -670,10 +669,10 @@ export class Renderer3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bc7f0);
-    this.scene.fog = new THREE.Fog(0xd8e8f5, 1250, 2600);
+    this.scene.fog = new THREE.Fog(0xd8e8f5, 1500, 4200);
 
     // Elevated 3/4 miniature diorama camera (FOV ~39 deg, pitch ~47 deg)
-    this.camera = new THREE.PerspectiveCamera(39, 16 / 9, 20, 3200);
+    this.camera = new THREE.PerspectiveCamera(39, 16 / 9, 20, 7000);
 
     // Warm sunlit lighting rig
     this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x8f7758, 1.0);
@@ -801,9 +800,9 @@ export class Renderer3D {
 
     // 1. Large Sunlit Ground Plane (never shows empty void at 3/4 angles)
     let groundTex;
-    if (theme === "sandbox") groundTex = getDirtSandTexture(12, 9, true);
-    else if (theme === "garage") groundTex = getGarageConcreteTexture(10, 8);
-    else groundTex = getGrassTexture(18, 14);
+    if (theme === "sandbox") groundTex = getDirtSandTexture(32, 26, true);
+    else if (theme === "garage") groundTex = getGarageConcreteTexture(27, 23);
+    else groundTex = getGrassTexture(48, 40);
 
     const groundMat = new THREE.MeshStandardMaterial({
       map: groundTex.map,
@@ -812,7 +811,7 @@ export class Renderer3D {
       roughness: 0.92,
       metalness: 0.02,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(5200, 4400), groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(14000, 12000), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(WORLD_W / 2, 0, WORLD_H / 2);
     ground.receiveShadow = true;

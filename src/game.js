@@ -1,12 +1,10 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js";
 import { Renderer3D } from "./renderer3d.js";
 import { audio } from "./audio.js";
 
-const WORLD_W = 2200;
-const WORLD_H = 1500;
-const SPLINE_SAMPLES = 260;
+const SPLINE_SAMPLES = 560;
 
 function catmullRom(p0, p1, p2, p3, t) {
   const t2 = t * t;
@@ -116,11 +114,13 @@ export class OverdriveGame {
     this.bannerTimer = 0;
     this.shake = 0;
 
-    this.cam = { x: 1100, y: 750, zoom: 1.0 };
+    this.cam = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 1.0 };
 
     // Inputs
     this.keys = new Set();
     this.touchInput = { left: false, right: false, drift: false, nitro: false, fire: false };
+    // Virtual thumbstick: normalized (-1..1) screen-space vector, y positive = down
+    this.touchStick = { active: false, x: 0, y: 0 };
     this.autoGas = false;
     this.prevPadFire = false;
     this.prevPadPause = false;
@@ -167,6 +167,12 @@ export class OverdriveGame {
       this.firePlayerWeapon();
     }
     this.touchInput[action] = pressed;
+  }
+
+  setTouchStick(x, y, active) {
+    this.touchStick.active = !!active;
+    this.touchStick.x = active ? Math.max(-1, Math.min(1, x || 0)) : 0;
+    this.touchStick.y = active ? Math.max(-1, Math.min(1, y || 0)) : 0;
   }
 
   setAutoGas(v) {
@@ -490,9 +496,29 @@ export class OverdriveGame {
     if (this.keys.has("Space")) drift = true;
     if (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) nitro = true;
 
-    // Touch controls
+    // Touch controls (legacy arrow buttons, if present)
     if (this.touchInput.left) steer -= 1;
     if (this.touchInput.right) steer += 1;
+
+    // Virtual thumbstick: 360° directional steering toward the stick heading.
+    // Screen up = world -y (top of the 3/4 diorama), screen right = world +x.
+    const stick = this.touchStick;
+    if (stick.active && this.player) {
+      const mag = Math.hypot(stick.x, stick.y);
+      const dead = 0.14;
+      if (mag > dead) {
+        const intensity = Math.min(1, (mag - dead) / (1 - dead));
+        const targetHeading = Math.atan2(stick.y, stick.x);
+        const diff = wrapAngle(targetHeading - this.player.angle);
+        const joySteer = Math.max(-1, Math.min(1, diff * 2.6)) * Math.min(1, 0.35 + intensity * 0.65);
+        steer = joySteer;
+        this.stickSteerActive = true;
+      } else {
+        this.stickSteerActive = false;
+      }
+    } else {
+      this.stickSteerActive = false;
+    }
     if (this.touchInput.drift) drift = true;
     if (this.touchInput.nitro) nitro = true;
     if (this.autoGas && brake === 0) gas = 1;
@@ -1282,8 +1308,20 @@ export class OverdriveGame {
     ctx.clearRect(0, 0, w, h);
 
     const pad = 12;
-    const sx = (w - pad * 2) / WORLD_W;
-    const sy = (h - pad * 2) / WORLD_H;
+    // Auto-scale the minimap to the current circuit's bounding box so every expanded layout fills it
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const s of this.geo.samples) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.y < minY) minY = s.y; if (s.y > maxY) maxY = s.y;
+    }
+    const margin = this.trackDef.roadWidth * 0.6;
+    minX -= margin; maxX += margin; minY -= margin; maxY += margin;
+    const scale = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxY - minY));
+    const offX = (w - (maxX - minX) * scale) / 2 - minX * scale;
+    const offY = (h - (maxY - minY) * scale) / 2 - minY * scale;
+    const sx = scale, sy = scale;
+    const MX = (x) => offX + x * scale;
+    const MY = (y) => offY + y * scale;
 
     // Track outline
     ctx.strokeStyle = "rgba(255,255,255,0.45)";
@@ -1291,8 +1329,8 @@ export class OverdriveGame {
     ctx.beginPath();
     for (let i = 0; i < this.geo.samples.length; i += 3) {
       const s = this.geo.samples[i];
-      const mx = pad + s.x * sx;
-      const my = pad + s.y * sy;
+      const mx = MX(s.x);
+      const my = MY(s.y);
       if (i === 0) ctx.moveTo(mx, my);
       else ctx.lineTo(mx, my);
     }
@@ -1302,14 +1340,14 @@ export class OverdriveGame {
     // Finish marker
     const st = this.geo.samples[0];
     ctx.fillStyle = "#fff";
-    ctx.fillRect(pad + st.x * sx - 3, pad + st.y * sy - 3, 6, 6);
+    ctx.fillRect(MX(st.x) - 3, MY(st.y) - 3, 6, 6);
 
     // Rival dots
     for (const c of this.cars) {
       if (c.isPlayer) continue;
       ctx.fillStyle = c.def.primary;
       ctx.beginPath();
-      ctx.arc(pad + c.x * sx, pad + c.y * sy, 3.2, 0, Math.PI * 2);
+      ctx.arc(MX(c.x), MY(c.y), 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1319,7 +1357,7 @@ export class OverdriveGame {
       ctx.strokeStyle = "#0f172a";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(pad + this.player.x * sx, pad + this.player.y * sy, 4.6, 0, Math.PI * 2);
+      ctx.arc(MX(this.player.x), MY(this.player.y), 4.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }

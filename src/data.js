@@ -155,7 +155,11 @@ export function rollRandomWeapon() {
   return "rockets";
 }
 
-// 6 Miniature Circuits — closed Catmull-Rom spline control points in world coordinates (~2200 x 1500)
+// 6 Expanded Miniature Circuits — closed Catmull-Rom spline control points in world coordinates (~4700 x 3200)
+// Each lap is ~2.1x longer than the original layouts, with distinct circuit shapes.
+export const WORLD_W = 4700;
+export const WORLD_H = 3200;
+
 export const TRACKS = [
   {
     id: "patio",
@@ -163,40 +167,34 @@ export const TRACKS = [
     name: "Patio Hairpin",
     themeLabel: "Concrete Patio",
     theme: "patio",
-    desc: "Sunlit concrete tiles, white chalk lines, garden-hose chicanes, orange cones, and a plywood jump.",
-    roadWidth: 182,
+    desc: "Sunlit concrete tiles, white chalk lines, garden-hose chicanes, orange cones, and plywood jumps.",
+    roadWidth: 200,
     laps: 3,
     rivals: 3,
     aiSkill: 0.84,
     unlockCost: 0,
     purse: [300, 180, 110, 60],
     points: [
-      { x: 520, y: 1120 },
-      { x: 1050, y: 1150 },
-      { x: 1620, y: 1100 },
-      { x: 1840, y: 840 },
-      { x: 1740, y: 470 },
-      { x: 1360, y: 340 },
-      { x: 1060, y: 540 },
-      { x: 760, y: 350 },
-      { x: 380, y: 480 },
-      { x: 320, y: 860 }
+      { x: 847, y: 2573 }, { x: 2011, y: 2631 }, { x: 3175, y: 2592 }, { x: 3902, y: 2282 },
+      { x: 4096, y: 1749 }, { x: 3854, y: 1215 }, { x: 3175, y: 973 }, { x: 2399, y: 1021 },
+      { x: 1720, y: 924 }, { x: 1138, y: 1070 }, { x: 750, y: 1506 }, { x: 701, y: 2088 }
     ],
     ramps: [
-      { t: 0.14, length: 95, power: 230 },
-      { t: 0.62, length: 90, power: 220 }
+      { t: 0.08, length: 100, power: 230 },
+      { t: 0.36, length: 95, power: 225 },
+      { t: 0.70, length: 95, power: 225 }
     ],
-    crateTs: [0.08, 0.25, 0.42, 0.56, 0.74, 0.90],
+    crateTs: [0.05, 0.27, 0.50, 0.73, 0.90],
     hazards: [],
     props: [
-      { type: "planter", x: 1060, y: 820 },
-      { type: "planter", x: 150, y: 310 },
-      { type: "planter", x: 1960, y: 320 },
-      { type: "hose", x: 1460, y: 760 },
-      { type: "hose", x: 640, y: 740 },
-      { type: "bush", x: 2020, y: 1180 },
-      { type: "bush", x: 160, y: 1200 },
-      { type: "bench", x: 1050, y: 160 }
+      { type: "planter", x: 2350, y: 1800 },
+      { type: "planter", x: 260, y: 420 },
+      { type: "planter", x: 4440, y: 420 },
+      { type: "hose", x: 3100, y: 1850 },
+      { type: "hose", x: 1500, y: 1850 },
+      { type: "bush", x: 4440, y: 2900 },
+      { type: "bush", x: 260, y: 2900 },
+      { type: "bench", x: 2350, y: 380 }
     ]
   },
   {
@@ -205,41 +203,37 @@ export const TRACKS = [
     name: "Sandbox Scramble",
     themeLabel: "Backyard Dirt & Sand",
     theme: "sandbox",
-    desc: "Loose dirt & sand bends, wooden plank bridges over puddle traps, and backyard toy props.",
-    roadWidth: 188,
+    desc: "Loose dirt & sand sweepers, wooden plank bridges over puddle traps, and backyard toy props.",
+    roadWidth: 206,
     laps: 3,
     rivals: 3,
     aiSkill: 0.88,
     unlockCost: 0,
     purse: [400, 240, 150, 80],
     points: [
-      { x: 480, y: 1060 },
-      { x: 980, y: 1180 },
-      { x: 1520, y: 1120 },
-      { x: 1860, y: 860 },
-      { x: 1820, y: 460 },
-      { x: 1400, y: 310 },
-      { x: 940, y: 360 },
-      { x: 520, y: 340 },
-      { x: 280, y: 660 }
+      { x: 1103, y: 2517 }, { x: 2221, y: 2603 }, { x: 3339, y: 2474 }, { x: 3898, y: 1958 },
+      { x: 3683, y: 1442 }, { x: 3898, y: 1055 }, { x: 3339, y: 754 }, { x: 2565, y: 883 },
+      { x: 1963, y: 711 }, { x: 1189, y: 926 }, { x: 845, y: 1614 }, { x: 888, y: 2130 }
     ],
     ramps: [
-      { t: 0.28, length: 105, power: 210, style: "bridge" },
-      { t: 0.72, length: 105, power: 210, style: "bridge" }
+      { t: 0.20, length: 110, power: 215, style: "bridge" },
+      { t: 0.46, length: 110, power: 215, style: "bridge" },
+      { t: 0.80, length: 110, power: 215, style: "bridge" }
     ],
-    crateTs: [0.10, 0.22, 0.40, 0.54, 0.68, 0.86],
+    crateTs: [0.06, 0.28, 0.50, 0.68, 0.88],
     hazards: [
-      { type: "puddle", t: 0.48, offset: -36, radius: 44 },
-      { type: "puddle", t: 0.84, offset: 34, radius: 42 }
+      { type: "puddle", t: 0.40, offset: -40, radius: 48 },
+      { type: "puddle", t: 0.62, offset: 38, radius: 46 },
+      { type: "puddle", t: 0.90, offset: 34, radius: 44 }
     ],
     props: [
-      { type: "bucket", x: 780, y: 740 },
-      { type: "bucket", x: 1440, y: 730 },
-      { type: "crateStack", x: 1120, y: 760 },
-      { type: "bush", x: 160, y: 260 },
-      { type: "bush", x: 1980, y: 260 },
-      { type: "bush", x: 1980, y: 1220 },
-      { type: "planter", x: 150, y: 1160 }
+      { type: "bucket", x: 1900, y: 1750 },
+      { type: "bucket", x: 2900, y: 1750 },
+      { type: "crateStack", x: 2400, y: 1800 },
+      { type: "bush", x: 260, y: 360 },
+      { type: "bush", x: 4440, y: 360 },
+      { type: "bush", x: 4440, y: 2920 },
+      { type: "planter", x: 260, y: 2900 }
     ]
   },
   {
@@ -248,38 +242,34 @@ export const TRACKS = [
     name: "Driveway Derby",
     themeLabel: "Asphalt & Speed Bumps",
     theme: "driveway",
-    desc: "Fast charcoal asphalt, yellow-and-black speed-bump jumps, concrete curbs, and landscaped corners.",
-    roadWidth: 174,
+    desc: "Fast charcoal asphalt, yellow-and-black speed-bump jumps, concrete curbs, and a right-side S-chicane.",
+    roadWidth: 196,
     laps: 3,
     rivals: 4,
     aiSkill: 0.91,
     unlockCost: 350,
     purse: [520, 320, 200, 110, 70],
     points: [
-      { x: 460, y: 1140 },
-      { x: 1140, y: 1180 },
-      { x: 1780, y: 1080 },
-      { x: 1880, y: 720 },
-      { x: 1560, y: 420 },
-      { x: 1180, y: 660 },
-      { x: 860, y: 340 },
-      { x: 400, y: 380 },
-      { x: 280, y: 780 }
+      { x: 1060, y: 2546 }, { x: 2128, y: 2590 }, { x: 3196, y: 2572 }, { x: 3863, y: 2323 },
+      { x: 3952, y: 1878 }, { x: 3596, y: 1611 }, { x: 3908, y: 1300 }, { x: 3730, y: 899 },
+      { x: 3107, y: 721 }, { x: 2217, y: 766 }, { x: 1416, y: 721 }, { x: 882, y: 1077 },
+      { x: 748, y: 1789 }, { x: 837, y: 2279 }
     ],
     ramps: [
-      { t: 0.12, length: 68, power: 245, style: "speedbump" },
-      { t: 0.34, length: 68, power: 245, style: "speedbump" },
-      { t: 0.80, length: 68, power: 245, style: "speedbump" }
+      { t: 0.06, length: 70, power: 245, style: "speedbump" },
+      { t: 0.16, length: 70, power: 245, style: "speedbump" },
+      { t: 0.56, length: 70, power: 245, style: "speedbump" },
+      { t: 0.66, length: 70, power: 245, style: "speedbump" }
     ],
-    crateTs: [0.06, 0.22, 0.38, 0.54, 0.70, 0.88],
+    crateTs: [0.04, 0.24, 0.45, 0.64, 0.86],
     hazards: [],
     props: [
-      { type: "hoop", x: 1140, y: 920 },
-      { type: "bush", x: 650, y: 740 },
-      { type: "bush", x: 1520, y: 800 },
-      { type: "bush", x: 160, y: 240 },
-      { type: "bush", x: 1980, y: 300 },
-      { type: "planter", x: 1980, y: 1180 }
+      { type: "hoop", x: 2300, y: 1700 },
+      { type: "bush", x: 1600, y: 1650 },
+      { type: "bush", x: 3000, y: 1700 },
+      { type: "bush", x: 260, y: 340 },
+      { type: "bush", x: 4440, y: 340 },
+      { type: "planter", x: 4440, y: 2920 }
     ]
   },
   {
@@ -288,41 +278,37 @@ export const TRACKS = [
     name: "Garage Gauntlet",
     themeLabel: "Concrete Shop Floor",
     theme: "garage",
-    desc: "Slick shop concrete with rainbow oil-sheen patches, red toolbox barriers, and a tight floor-jack hairpin.",
-    roadWidth: 168,
+    desc: "Slick shop concrete with rainbow oil-sheen patches, red toolbox barriers, switchbacks, and a tight floor-jack hairpin.",
+    roadWidth: 190,
     laps: 3,
     rivals: 4,
     aiSkill: 0.94,
     unlockCost: 600,
     purse: [680, 420, 260, 150, 90],
     points: [
-      { x: 480, y: 1140 },
-      { x: 1080, y: 1160 },
-      { x: 1720, y: 1120 },
-      { x: 1860, y: 780 },
-      { x: 1520, y: 660 },
-      { x: 1780, y: 380 },
-      { x: 1260, y: 280 },
-      { x: 760, y: 420 },
-      { x: 340, y: 420 },
-      { x: 300, y: 840 }
+      { x: 1002, y: 2630 }, { x: 2118, y: 2677 }, { x: 3234, y: 2630 }, { x: 3978, y: 2305 },
+      { x: 3885, y: 1840 }, { x: 3327, y: 1700 }, { x: 3745, y: 1282 }, { x: 3420, y: 863 },
+      { x: 2769, y: 724 }, { x: 2304, y: 1096 }, { x: 1746, y: 770 }, { x: 1095, y: 910 },
+      { x: 723, y: 1514 }, { x: 769, y: 2165 }
     ],
     ramps: [
-      { t: 0.16, length: 90, power: 220 },
-      { t: 0.68, length: 90, power: 220 }
+      { t: 0.10, length: 95, power: 220 },
+      { t: 0.52, length: 95, power: 220 },
+      { t: 0.84, length: 95, power: 220 }
     ],
-    crateTs: [0.09, 0.24, 0.40, 0.56, 0.74, 0.90],
+    crateTs: [0.05, 0.25, 0.44, 0.62, 0.86],
     hazards: [
-      { type: "oil", t: 0.31, offset: 25, radius: 42 },
-      { type: "oil", t: 0.52, offset: -22, radius: 44 },
-      { type: "oil", t: 0.84, offset: 18, radius: 40 }
+      { type: "oil", t: 0.30, offset: 28, radius: 46 },
+      { type: "oil", t: 0.47, offset: -26, radius: 46 },
+      { type: "oil", t: 0.72, offset: 22, radius: 44 },
+      { type: "oil", t: 0.92, offset: -20, radius: 42 }
     ],
     props: [
-      { type: "floorjack", x: 1220, y: 760 },
-      { type: "toolbox", x: 760, y: 780 },
-      { type: "toolbox", x: 150, y: 260 },
-      { type: "toolbox", x: 1960, y: 1180 },
-      { type: "crateStack", x: 1960, y: 240 }
+      { type: "floorjack", x: 2500, y: 1850 },
+      { type: "toolbox", x: 1700, y: 1800 },
+      { type: "toolbox", x: 260, y: 360 },
+      { type: "toolbox", x: 4440, y: 2920 },
+      { type: "crateStack", x: 4440, y: 340 }
     ]
   },
   {
@@ -331,39 +317,34 @@ export const TRACKS = [
     name: "Deck & Drain",
     themeLabel: "Cedar Deck & Yard",
     theme: "deck",
-    desc: "Warm cedar back-deck planks, corrugated drain pipe obstacles, and big wooden jumps over the lawn.",
-    roadWidth: 166,
+    desc: "Warm cedar back-deck planks, corrugated drain pipe obstacles, a pinched deck-bridge waist, and big wooden jumps over the lawn.",
+    roadWidth: 190,
     laps: 3,
     rivals: 4,
     aiSkill: 0.97,
     unlockCost: 900,
     purse: [860, 520, 340, 200, 120],
     points: [
-      { x: 460, y: 1120 },
-      { x: 1020, y: 1160 },
-      { x: 1640, y: 1140 },
-      { x: 1880, y: 820 },
-      { x: 1700, y: 400 },
-      { x: 1220, y: 320 },
-      { x: 980, y: 620 },
-      { x: 640, y: 320 },
-      { x: 300, y: 520 },
-      { x: 300, y: 880 }
+      { x: 958, y: 2660 }, { x: 2110, y: 2708 }, { x: 3262, y: 2679 }, { x: 3982, y: 2372 },
+      { x: 4126, y: 1796 }, { x: 3838, y: 1220 }, { x: 3262, y: 980 }, { x: 2878, y: 1364 },
+      { x: 2398, y: 1460 }, { x: 2014, y: 1076 }, { x: 1438, y: 884 }, { x: 862, y: 1124 },
+      { x: 622, y: 1796 }, { x: 718, y: 2324 }
     ],
     ramps: [
-      { t: 0.15, length: 105, power: 265 },
-      { t: 0.48, length: 105, power: 265 },
-      { t: 0.82, length: 100, power: 255 }
+      { t: 0.08, length: 110, power: 265 },
+      { t: 0.40, length: 110, power: 265, style: "bridge" },
+      { t: 0.60, length: 110, power: 265, style: "bridge" },
+      { t: 0.86, length: 105, power: 255 }
     ],
-    crateTs: [0.07, 0.22, 0.36, 0.54, 0.70, 0.89],
+    crateTs: [0.04, 0.24, 0.46, 0.66, 0.88],
     hazards: [],
     props: [
-      { type: "drainpipe", x: 1360, y: 780 },
-      { type: "drainpipe", x: 660, y: 780 },
-      { type: "bench", x: 1060, y: 160 },
-      { type: "planter", x: 150, y: 260 },
-      { type: "planter", x: 1980, y: 260 },
-      { type: "bush", x: 1980, y: 1200 }
+      { type: "drainpipe", x: 3200, y: 1950 },
+      { type: "drainpipe", x: 1500, y: 1950 },
+      { type: "bench", x: 2350, y: 380 },
+      { type: "planter", x: 260, y: 360 },
+      { type: "planter", x: 4440, y: 360 },
+      { type: "bush", x: 4440, y: 2920 }
     ]
   },
   {
@@ -372,43 +353,37 @@ export const TRACKS = [
     name: "Cul-de-Sac Championship",
     themeLabel: "Golden-Hour Finale",
     theme: "culdesac",
-    desc: "Golden-hour street-and-curb championship with twin wooden ramps, sweeping drifts, and the biggest purse!",
-    roadWidth: 176,
+    desc: "Golden-hour street-and-curb championship with a round cul-de-sac bulb, sweeping drifts, wooden ramps, and the biggest purse!",
+    roadWidth: 198,
     laps: 3,
     rivals: 5,
     aiSkill: 1.0,
     unlockCost: 1300,
     purse: [1200, 750, 480, 280, 180, 120],
     points: [
-      { x: 520, y: 1180 },
-      { x: 1160, y: 1200 },
-      { x: 1780, y: 1100 },
-      { x: 1920, y: 740 },
-      { x: 1740, y: 360 },
-      { x: 1320, y: 260 },
-      { x: 960, y: 480 },
-      { x: 620, y: 280 },
-      { x: 280, y: 480 },
-      { x: 260, y: 880 }
+      { x: 1074, y: 2580 }, { x: 2130, y: 2633 }, { x: 3186, y: 2598 }, { x: 3802, y: 2360 },
+      { x: 4022, y: 1920 }, { x: 3890, y: 1480 }, { x: 4154, y: 1128 }, { x: 3934, y: 776 },
+      { x: 3494, y: 732 }, { x: 3318, y: 1084 }, { x: 2834, y: 1216 }, { x: 2306, y: 864 },
+      { x: 1602, y: 776 }, { x: 986, y: 1084 }, { x: 766, y: 1788 }, { x: 854, y: 2272 }
     ],
     ramps: [
-      { t: 0.11, length: 100, power: 265 },
-      { t: 0.35, length: 100, power: 265 },
-      { t: 0.64, length: 100, power: 265 },
-      { t: 0.88, length: 100, power: 265 }
+      { t: 0.06, length: 105, power: 265 },
+      { t: 0.30, length: 105, power: 265 },
+      { t: 0.62, length: 105, power: 265 },
+      { t: 0.86, length: 105, power: 265 }
     ],
-    crateTs: [0.06, 0.20, 0.32, 0.48, 0.60, 0.76, 0.92],
+    crateTs: [0.04, 0.22, 0.40, 0.58, 0.80],
     hazards: [
-      { type: "oil", t: 0.44, offset: 30, radius: 40 }
+      { type: "oil", t: 0.50, offset: 32, radius: 42 }
     ],
     props: [
-      { type: "bush", x: 1400, y: 760 },
-      { type: "bush", x: 680, y: 780 },
-      { type: "hoop", x: 1060, y: 860 },
-      { type: "planter", x: 140, y: 240 },
-      { type: "bush", x: 2020, y: 240 },
-      { type: "bush", x: 2020, y: 1220 },
-      { type: "bench", x: 1060, y: 1360 }
+      { type: "bush", x: 3100, y: 1850 },
+      { type: "bush", x: 1600, y: 1850 },
+      { type: "hoop", x: 2350, y: 1900 },
+      { type: "planter", x: 260, y: 340 },
+      { type: "bush", x: 4440, y: 340 },
+      { type: "bush", x: 4440, y: 2920 },
+      { type: "bench", x: 2350, y: 2980 }
     ]
   }
 ];

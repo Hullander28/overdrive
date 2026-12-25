@@ -377,10 +377,70 @@ html, body {
   border-color: #fff;
 }
 
-.steer-btn {
-  width: 68px;
-  height: 68px;
-  font-size: 26px;
+/* Virtual thumbstick */
+.joystick {
+  width: 128px;
+  height: 128px;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.joystick-base {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.16), rgba(15, 20, 18, 0.42) 62%, rgba(15, 20, 18, 0.62));
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38), inset 0 0 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+}
+.joystick-ring {
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+.joy-tick {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.62);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.tick-up, .tick-down { width: 3px; height: 9px; left: calc(50% - 1.5px); }
+.tick-up { top: 6px; }
+.tick-down { bottom: 6px; }
+.tick-left, .tick-right { width: 9px; height: 3px; top: calc(50% - 1.5px); }
+.tick-left { left: 6px; }
+.tick-right { right: 6px; }
+.tick-diag { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.38); }
+.tick-diag.d1 { top: 17%; left: 17%; }
+.tick-diag.d2 { top: 17%; right: 17%; }
+.tick-diag.d3 { bottom: 17%; left: 17%; }
+.tick-diag.d4 { bottom: 17%; right: 17%; }
+.joystick-puck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fff7d6, #fbbf24 45%, #d97706 100%);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 -3px 6px rgba(120, 53, 15, 0.45);
+  pointer-events: none;
+  transform: translate(0px, 0px);
+  transition: transform 0.16s cubic-bezier(0.2, 1.4, 0.4, 1);
+  will-change: transform;
+}
+.joystick.active .joystick-puck {
+  transition: none;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.75), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.joystick.active .joystick-base {
+  border-color: rgba(251, 191, 36, 0.8);
 }
 
 .action-btn {
@@ -416,7 +476,7 @@ html, body {
 
 /* Shift HUD meters up when touch controls are active so nothing overlaps */
 body.touch-active .hud-bottom-left {
-  bottom: max(100px, calc(env(safe-area-inset-bottom) + 96px));
+  bottom: max(160px, calc(env(safe-area-inset-bottom) + 156px));
   width: 190px;
 }
 
@@ -1098,10 +1158,14 @@ body.touch-active .weapon-hint {
     width: 104px;
     height: 76px;
   }
-  .steer-btn {
-    width: 58px;
-    height: 58px;
-    font-size: 22px;
+  .joystick {
+    width: 118px;
+    height: 118px;
+  }
+  .joystick-puck {
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
   }
   .action-btn {
     width: 54px;
@@ -1114,7 +1178,7 @@ body.touch-active .weapon-hint {
     font-size: 19px;
   }
   body.touch-active .hud-bottom-left {
-    bottom: max(84px, calc(env(safe-area-inset-bottom) + 82px));
+    bottom: max(146px, calc(env(safe-area-inset-bottom) + 142px));
     width: 156px;
     gap: 5px;
   }
