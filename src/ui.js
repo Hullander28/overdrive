@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261225e";
-import { renderCarPreview } from "./cars.js?v=20261225e";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261225e";
-import { audio } from "./audio.js?v=20261225e";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261225f";
+import { renderCarPreview } from "./cars.js?v=20261225f";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261225f";
+import { audio } from "./audio.js?v=20261225f";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -577,6 +577,38 @@ if (steerModeBtn) {
 }
 syncSteerMode();
 
+// Music toggle (persisted as overdrive_music, default ON)
+const musicBtn = document.getElementById("btn-music");
+const musicLabel = document.getElementById("music-label");
+function syncMusicBtn() {
+  const on = !!audio.musicEnabled;
+  if (musicLabel) musicLabel.textContent = on ? "MUSIC: ON" : "MUSIC: OFF";
+  if (musicBtn) {
+    musicBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    musicBtn.classList.toggle("is-off", !on);
+  }
+}
+if (musicBtn) {
+  musicBtn.addEventListener("click", () => {
+    audio.setMusicEnabled(!audio.musicEnabled);
+    syncMusicBtn();
+    audio.playClick();
+  });
+}
+syncMusicBtn();
+
+// Mobile audio unlock: first gesture anywhere starts the appropriate theme.
+(() => {
+  const evs = ["pointerdown", "touchstart", "keydown"];
+  const unlock = () => {
+    audio.unlockMusic();
+    if (audio.ctx && audio.ctx.state === "running") {
+      evs.forEach((ev) => document.removeEventListener(ev, unlock, true));
+    }
+  };
+  evs.forEach((ev) => document.addEventListener(ev, unlock, { capture: true, passive: true }));
+})();
+
 els.optAutoGas.addEventListener("change", () => {
   save.autoGas = els.optAutoGas.checked;
   persist();
@@ -738,6 +770,7 @@ window.OVERDRIVE_DEBUG = {
     save.touchControls = on ? "on" : "off";
     syncAudioAndTouch();
   },
+  musicDebug: () => audio.getMusicDebug(),
   armWeapon: (wId) => {
     if (game.player) {
       game.player.weapon = wId;

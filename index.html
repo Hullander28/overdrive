@@ -9,7 +9,7 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css?v=20261225e" />
+  <link rel="stylesheet" href="./style.css?v=20261225f" />
 </head>
 <body>
   <div id="app">
@@ -180,10 +180,15 @@
       <div class="modal-card">
         <h2>RACE PAUSED</h2>
         <div class="modal-toggles">
-          <label class="toggle-row">
-            <span>Sound Effects</span>
-            <input type="checkbox" id="opt-sound" checked />
-          </label>
+          <div class="toggle-pair">
+            <label class="toggle-row">
+              <span>Sound Effects</span>
+              <input type="checkbox" id="opt-sound" checked />
+            </label>
+            <button type="button" id="btn-music" class="toggle-row music-btn" aria-label="Toggle music" aria-pressed="true">
+              <strong id="music-label" class="steer-mode-pill">MUSIC: ON</strong>
+            </button>
+          </div>
           <label class="toggle-row">
             <span>On-Screen Touch Controls</span>
             <input type="checkbox" id="opt-touch" />
@@ -225,6 +230,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js?v=20261225e"></script>
+  <script type="module" src="./src/ui.js?v=20261225f"></script>
 </body>
 </html>

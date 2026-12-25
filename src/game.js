@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261225e";
-import { Renderer3D } from "./renderer3d.js?v=20261225e";
-import { audio } from "./audio.js?v=20261225e";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261225f";
+import { Renderer3D } from "./renderer3d.js?v=20261225f";
+import { audio } from "./audio.js?v=20261225f";
 
 const SPLINE_SAMPLES = 560;
 
@@ -206,10 +206,24 @@ export class OverdriveGame {
           this._acc -= step;
         }
       }
+      this._syncMusic();
       this.render();
       this._raf = requestAnimationFrame(tick);
     };
     this._raf = requestAnimationFrame(tick);
+  }
+
+  // Drive the soundtrack from the game state: menus -> 'menu', racing -> 'race',
+  // paused -> ducked race music, final lap -> slight tempo lift.
+  _syncMusic() {
+    const m = this.mode;
+    if (m === "countdown" || m === "racing" || m === "paused") {
+      const laps = this.trackDef?.laps || 3;
+      const finalLap = !!(this.player && !this.player.finished && this.player.lap >= laps);
+      audio.setMusicScene("race", { paused: m === "paused", finalLap });
+    } else {
+      audio.setMusicScene("menu");
+    }
   }
 
   startAttract() {
@@ -306,6 +320,7 @@ export class OverdriveGame {
         angle: s.angle,
         angVel: 0,
         steerVisual: 0,
+        smoothSteer: 0,
         hp: phys.maxHp,
         nitro: 35,
         nitroActive: false,
@@ -550,12 +565,14 @@ export class OverdriveGame {
         // Classic RC steering
         const sx = stick.x;
         const sy = stick.y;
-        const dz = 0.07;
+        const dz = 0.09;
         if (Math.abs(sx) > dz) {
           const norm = Math.min(1, (Math.abs(sx) - dz) / (1 - dz));
-          // Progressive curve: fine control near center, full lock toward the edge.
+          // Softer progressive curve: small thumb nudges stay steady and predictable,
+          // full lock toward the edge.
           // sx < 0 (left) => steer < 0 => car.angle decreases => turns to the car's LEFT.
-          steer = Math.sign(sx) * (0.28 * norm + 0.72 * Math.pow(norm, 1.35));
+          const steerVal = Math.sign(sx) * (0.16 * norm + 0.84 * Math.pow(norm, 1.65));
+          steer = steerVal;
           this.stickSteerActive = true;
         }
         // Pull clearly down to brake / reverse (ignore slight downward tilt while steering sideways)
@@ -1076,7 +1093,8 @@ export class OverdriveGame {
     } else {
       const speed = Math.hypot(car.vx, car.vy);
       car.braking = ctrl.brake > 0.1;
-      car.steerVisual += (ctrl.steer - car.steerVisual) * Math.min(1, dt * 14);
+      const steerShown = (car.isPlayer && typeof car.smoothSteer === "number") ? car.smoothSteer : ctrl.steer;
+      car.steerVisual += (steerShown - car.steerVisual) * Math.min(1, dt * 14);
 
       // Drift state
       const canDrift = ctrl.drift && speed > 130 && Math.abs(ctrl.steer) > 0.12 && car.z <= 1;
@@ -1086,10 +1104,10 @@ export class OverdriveGame {
       // smooth ramp to full lock, and no twitchiness at top speed.
       let speedSteerFactor;
       if (speed < 20) {
-        speedSteerFactor = 0.62 * (speed / 20);
+        speedSteerFactor = 0.50 * (speed / 20);
       } else {
         const t = Math.min(1, (speed - 20) / 200);
-        speedSteerFactor = 0.62 + 0.38 * (t * t * (3 - 2 * t));
+        speedSteerFactor = 0.50 + 0.50 * (t * t * (3 - 2 * t));
       }
       // Pre-compute lateral slip so counter-steering (steer opposite the slide) bites crisply.
       const preFx = Math.cos(car.angle);
@@ -1098,8 +1116,17 @@ export class OverdriveGame {
       const counterSteer = !canDrift && Math.abs(ctrl.steer) > 0.05 && Math.abs(preLat) > 30
         && Math.sign(ctrl.steer) !== Math.sign(preLat);
       const counterMult = counterSteer ? 1.14 : 1.0;
+      // Player steering input smoothing: light exponential lag toward the target steer,
+      // so abrupt thumb flicks feel weighty like a real RC servo instead of snapping.
+      let steerIn = ctrl.steer;
+      if (car.isPlayer) {
+        if (typeof car.smoothSteer !== "number") car.smoothSteer = 0;
+        car.smoothSteer += (ctrl.steer - car.smoothSteer) * (1 - Math.exp(-13 * dt));
+        if (Math.abs(car.smoothSteer) < 0.001 && ctrl.steer === 0) car.smoothSteer = 0;
+        steerIn = car.smoothSteer;
+      }
       const prevAngle = car.angle;
-      car.angle += ctrl.steer * car.phys.turnRate * turnMult * speedSteerFactor * counterMult * dt;
+      car.angle += steerIn * car.phys.turnRate * turnMult * speedSteerFactor * counterMult * dt;
       car.angVel = wrapAngle(car.angle - prevAngle) / dt;
 
       // Nitro boost

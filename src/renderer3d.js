@@ -1,5 +1,5 @@
 // Overdrive 3D — Sunlit Miniature RC Diorama WebGL Renderer (Three.js)
-import * as THREE from "../lib/three.module.min.js?v=20261225e";
+import * as THREE from "../lib/three.module.min.js?v=20261225f";
 import {
   getGrassTexture,
   getPatioConcreteTexture,
@@ -10,10 +10,10 @@ import {
   getPlywoodTexture,
   getHazardStripeTexture,
   getCheckeredChalkTexture,
-} from "./textures3d.js?v=20261225e";
-import { createRCCarMesh } from "./cars3d.js?v=20261225e";
+} from "./textures3d.js?v=20261225f";
+import { createRCCarMesh } from "./cars3d.js?v=20261225f";
 
-import { WORLD_W, WORLD_H } from "./data.js?v=20261225e";
+import { WORLD_W, WORLD_H } from "./data.js?v=20261225f";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
