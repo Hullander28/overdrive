@@ -21,7 +21,7 @@ export const CARS = [
     accent: "#1e293b",
     rim: "#ef4444",
     stats: { speed: 74, accel: 76, handling: 80, armor: 70, nitro: 76 },
-    phys: { maxSpeed: 430, accel: 370, turnRate: 3.15, driftGrip: 0.93, maxHp: 100, mass: 1.0, nitroCharge: 1.0, length: 44, width: 28 }
+    phys: { maxSpeed: 430, accel: 370, turnRate: 3.72, driftGrip: 0.93, maxHp: 100, mass: 1.0, nitroCharge: 1.0, length: 44, width: 28 }
   },
   {
     id: "brawler",
@@ -36,7 +36,7 @@ export const CARS = [
     accent: "#1f2937",
     rim: "#9ca3af",
     stats: { speed: 72, accel: 70, handling: 68, armor: 96, nitro: 70 },
-    phys: { maxSpeed: 425, accel: 345, turnRate: 2.85, driftGrip: 0.92, maxHp: 145, mass: 1.45, nitroCharge: 0.92, length: 48, width: 34 }
+    phys: { maxSpeed: 425, accel: 345, turnRate: 3.3, driftGrip: 0.92, maxHp: 145, mass: 1.45, nitroCharge: 0.92, length: 48, width: 34 }
   },
   {
     id: "wasp",
@@ -51,7 +51,7 @@ export const CARS = [
     accent: "#52525b",
     rim: "#f97316",
     stats: { speed: 80, accel: 82, handling: 95, armor: 62, nitro: 94 },
-    phys: { maxSpeed: 450, accel: 400, turnRate: 3.55, driftGrip: 0.95, maxHp: 88, mass: 0.88, nitroCharge: 1.32, length: 45, width: 29 }
+    phys: { maxSpeed: 450, accel: 400, turnRate: 4.26, driftGrip: 0.95, maxHp: 88, mass: 0.88, nitroCharge: 1.32, length: 45, width: 29 }
   },
   {
     id: "sledge",
@@ -66,7 +66,7 @@ export const CARS = [
     accent: "#1e293b",
     rim: "#cbd5e1",
     stats: { speed: 78, accel: 74, handling: 74, armor: 90, nitro: 78 },
-    phys: { maxSpeed: 444, accel: 365, turnRate: 2.95, driftGrip: 0.93, maxHp: 132, mass: 1.32, nitroCharge: 1.0, length: 49, width: 31 }
+    phys: { maxSpeed: 444, accel: 365, turnRate: 3.42, driftGrip: 0.93, maxHp: 132, mass: 1.32, nitroCharge: 1.0, length: 49, width: 31 }
   },
   {
     id: "apex",
@@ -81,7 +81,7 @@ export const CARS = [
     accent: "#38bdf8",
     rim: "#38bdf8",
     stats: { speed: 94, accel: 86, handling: 88, armor: 72, nitro: 90 },
-    phys: { maxSpeed: 478, accel: 415, turnRate: 3.35, driftGrip: 0.955, maxHp: 104, mass: 1.0, nitroCharge: 1.22, length: 46, width: 27 }
+    phys: { maxSpeed: 478, accel: 415, turnRate: 3.98, driftGrip: 0.955, maxHp: 104, mass: 1.0, nitroCharge: 1.22, length: 46, width: 27 }
   },
   {
     id: "volt",
@@ -96,7 +96,7 @@ export const CARS = [
     accent: "#1e1b4b",
     rim: "#eab308",
     stats: { speed: 96, accel: 98, handling: 92, armor: 88, nitro: 96 },
-    phys: { maxSpeed: 492, accel: 455, turnRate: 3.45, driftGrip: 0.95, maxHp: 126, mass: 1.15, nitroCharge: 1.28, length: 46, width: 31 }
+    phys: { maxSpeed: 492, accel: 455, turnRate: 4.07, driftGrip: 0.95, maxHp: 126, mass: 1.15, nitroCharge: 1.28, length: 46, width: 31 }
   }
 ];
 

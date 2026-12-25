@@ -1,5 +1,5 @@
 // Overdrive 3D — Sunlit Miniature RC Diorama WebGL Renderer (Three.js)
-import * as THREE from "../lib/three.module.min.js";
+import * as THREE from "../lib/three.module.min.js?v=20261225e";
 import {
   getGrassTexture,
   getPatioConcreteTexture,
@@ -10,10 +10,10 @@ import {
   getPlywoodTexture,
   getHazardStripeTexture,
   getCheckeredChalkTexture,
-} from "./textures3d.js";
-import { createRCCarMesh } from "./cars3d.js";
+} from "./textures3d.js?v=20261225e";
+import { createRCCarMesh } from "./cars3d.js?v=20261225e";
 
-import { WORLD_W, WORLD_H } from "./data.js";
+import { WORLD_W, WORLD_H } from "./data.js?v=20261225e";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -1129,7 +1129,8 @@ export class Renderer3D {
     const camDistY = isShortPhone ? 310 : 325;
     const camDistZ = isShortPhone ? 330 : 350;
 
-    this.camera.position.set(targetX + 34 + shakeX, camDistY, targetZ + camDistZ + shakeZ);
+    // Centered laterally (no X skew) so left/right steering reads true on screen; look-ahead comes from game.cam velocity lead.
+    this.camera.position.set(targetX + shakeX, camDistY, targetZ + camDistZ + shakeZ);
     this.camera.lookAt(targetX, 10, targetZ - 12);
 
     const targetFov = (game.player && game.player.nitroActive) ? 43 : 39;

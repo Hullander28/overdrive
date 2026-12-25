@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js";
-import { Renderer3D } from "./renderer3d.js";
-import { audio } from "./audio.js";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261225e";
+import { Renderer3D } from "./renderer3d.js?v=20261225e";
+import { audio } from "./audio.js?v=20261225e";
 
 const SPLINE_SAMPLES = 560;
 
@@ -122,6 +122,13 @@ export class OverdriveGame {
     // Virtual thumbstick: normalized (-1..1) screen-space vector, y positive = down
     this.touchStick = { active: false, x: 0, y: 0 };
     this.autoGas = false;
+    // Steering mode for the virtual thumbstick: 'rc' (Classic RC, default) or '360' (screen-direction).
+    this.steerMode = "rc";
+    try {
+      const savedMode = localStorage.getItem("overdrive_steer_mode");
+      if (savedMode === "360" || savedMode === "rc") this.steerMode = savedMode;
+    } catch {}
+    this._stickSteerSmooth = 0;
     this.prevPadFire = false;
     this.prevPadPause = false;
 
@@ -173,6 +180,12 @@ export class OverdriveGame {
     this.touchStick.active = !!active;
     this.touchStick.x = active ? Math.max(-1, Math.min(1, x || 0)) : 0;
     this.touchStick.y = active ? Math.max(-1, Math.min(1, y || 0)) : 0;
+  }
+
+  setSteerMode(mode) {
+    this.steerMode = mode === "360" ? "360" : "rc";
+    this._stickSteerSmooth = 0;
+    try { localStorage.setItem("overdrive_steer_mode", this.steerMode); } catch {}
   }
 
   setAutoGas(v) {
@@ -500,24 +513,62 @@ export class OverdriveGame {
     if (this.touchInput.left) steer -= 1;
     if (this.touchInput.right) steer += 1;
 
-    // Virtual thumbstick: 360° directional steering toward the stick heading.
-    // Screen up = world -y (top of the 3/4 diorama), screen right = world +x.
+    // Virtual thumbstick.
+    //  'rc'  (Classic RC, default): stick X steers LEFT/RIGHT relative to the car,
+    //        pulling DOWN brakes / reverses, pushing UP is throttle (when Auto-Gas is off).
+    //  '360' (optional): steer toward the screen direction the stick points.
     const stick = this.touchStick;
+    this.stickSteerActive = false;
     if (stick.active && this.player) {
-      const mag = Math.hypot(stick.x, stick.y);
-      const dead = 0.14;
-      if (mag > dead) {
-        const intensity = Math.min(1, (mag - dead) / (1 - dead));
-        const targetHeading = Math.atan2(stick.y, stick.x);
-        const diff = wrapAngle(targetHeading - this.player.angle);
-        const joySteer = Math.max(-1, Math.min(1, diff * 2.6)) * Math.min(1, 0.35 + intensity * 0.65);
-        steer = joySteer;
-        this.stickSteerActive = true;
+      if (this.steerMode === "360") {
+        const mag = Math.hypot(stick.x, stick.y);
+        const dead = 0.14;
+        if (mag > dead) {
+          const intensity = Math.min(1, (mag - dead) / (1 - dead));
+          const targetHeading = Math.atan2(stick.y, stick.x);
+          const diff = wrapAngle(targetHeading - this.player.angle);
+          const ad = Math.abs(diff);
+          let joySteer;
+          if (ad > 2.75) {
+            // Stick pulled behind the car: brake / reverse instead of spinning around,
+            // and hold the previous steer sign so crossing +/-180 deg never snaps left<->right.
+            brake = 1;
+            joySteer = (this._stickSteerSmooth || 0) * 0.6;
+          } else {
+            joySteer = Math.max(-1, Math.min(1, diff * 2.4)) * Math.min(1, 0.35 + intensity * 0.65);
+          }
+          // Smooth the steering output so direction changes are continuous.
+          const prev = this._stickSteerSmooth || 0;
+          const maxStep = 0.22;
+          this._stickSteerSmooth = prev + Math.max(-maxStep, Math.min(maxStep, joySteer - prev));
+          steer = this._stickSteerSmooth;
+          this.stickSteerActive = true;
+        } else {
+          this._stickSteerSmooth = 0;
+        }
       } else {
-        this.stickSteerActive = false;
+        // Classic RC steering
+        const sx = stick.x;
+        const sy = stick.y;
+        const dz = 0.07;
+        if (Math.abs(sx) > dz) {
+          const norm = Math.min(1, (Math.abs(sx) - dz) / (1 - dz));
+          // Progressive curve: fine control near center, full lock toward the edge.
+          // sx < 0 (left) => steer < 0 => car.angle decreases => turns to the car's LEFT.
+          steer = Math.sign(sx) * (0.28 * norm + 0.72 * Math.pow(norm, 1.35));
+          this.stickSteerActive = true;
+        }
+        // Pull clearly down to brake / reverse (ignore slight downward tilt while steering sideways)
+        if (sy > 0.52 && sy > Math.abs(sx) * 0.65) {
+          brake = 1;
+          this.stickSteerActive = true;
+        } else if (sy < -0.35 && !this.autoGas) {
+          gas = Math.max(gas, Math.min(1, (-sy - 0.35) / 0.5 + 0.35));
+        }
+        this._stickSteerSmooth = 0;
       }
     } else {
-      this.stickSteerActive = false;
+      this._stickSteerSmooth = 0;
     }
     if (this.touchInput.drift) drift = true;
     if (this.touchInput.nitro) nitro = true;
@@ -1031,9 +1082,24 @@ export class OverdriveGame {
       const canDrift = ctrl.drift && speed > 130 && Math.abs(ctrl.steer) > 0.12 && car.z <= 1;
       car.drifting = canDrift;
       const turnMult = canDrift ? 1.32 : 1.0;
-      const speedSteerFactor = Math.min(1, speed / 95 + 0.25);
+      // Responsive steering: usable authority even at low speed (floor ~0.62 once rolling),
+      // smooth ramp to full lock, and no twitchiness at top speed.
+      let speedSteerFactor;
+      if (speed < 20) {
+        speedSteerFactor = 0.62 * (speed / 20);
+      } else {
+        const t = Math.min(1, (speed - 20) / 200);
+        speedSteerFactor = 0.62 + 0.38 * (t * t * (3 - 2 * t));
+      }
+      // Pre-compute lateral slip so counter-steering (steer opposite the slide) bites crisply.
+      const preFx = Math.cos(car.angle);
+      const preFy = Math.sin(car.angle);
+      const preLat = car.vx * -preFy + car.vy * preFx;
+      const counterSteer = !canDrift && Math.abs(ctrl.steer) > 0.05 && Math.abs(preLat) > 30
+        && Math.sign(ctrl.steer) !== Math.sign(preLat);
+      const counterMult = counterSteer ? 1.14 : 1.0;
       const prevAngle = car.angle;
-      car.angle += ctrl.steer * car.phys.turnRate * turnMult * speedSteerFactor * dt;
+      car.angle += ctrl.steer * car.phys.turnRate * turnMult * speedSteerFactor * counterMult * dt;
       car.angVel = wrapAngle(car.angle - prevAngle) / dt;
 
       // Nitro boost
@@ -1062,7 +1128,16 @@ export class OverdriveGame {
       fwdVel *= Math.pow(0.985, dt * 60);
 
       // Lateral grip: lower when drifting so car slides smoothly around corners
-      const latGrip = canDrift ? car.phys.driftGrip : 0.78;
+      // Lateral grip: slides while drifting, recovers cleanly when steer/drift is released
+      // so the car stops feeling floaty.
+      let latGrip;
+      if (canDrift) {
+        latGrip = car.phys.driftGrip;
+      } else if (Math.abs(ctrl.steer) < 0.08) {
+        latGrip = 0.66; // released: snap back onto the heading
+      } else {
+        latGrip = 0.75;
+      }
       latVel *= Math.pow(latGrip, dt * 60);
 
       car.vx = fx * fwdVel + rx * latVel;

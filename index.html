@@ -9,7 +9,7 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20261225e" />
 </head>
 <body>
   <div id="app">
@@ -81,7 +81,7 @@
     <!-- TOUCH CONTROLS OVERLAY -->
     <div id="touch-controls" class="hidden" aria-label="Touch Controls">
       <div class="touch-left">
-        <div id="touch-joystick" class="joystick" role="application" aria-label="Steering joystick">
+        <div id="touch-joystick" class="joystick steer-rc" role="application" aria-label="Steering joystick">
           <div class="joystick-base">
             <span class="joy-tick tick-up"></span>
             <span class="joy-tick tick-down"></span>
@@ -91,6 +91,10 @@
             <span class="joy-tick tick-diag d2"></span>
             <span class="joy-tick tick-diag d3"></span>
             <span class="joy-tick tick-diag d4"></span>
+            <span class="joy-cue cue-left" aria-hidden="true">&#9664;</span>
+            <span class="joy-cue cue-right" aria-hidden="true">&#9654;</span>
+            <span class="joy-cue cue-brake" aria-hidden="true">&#9660;<small>BRAKE</small></span>
+            <span class="joy-cue cue-throttle" aria-hidden="true">&#9650;</span>
             <div class="joystick-ring"></div>
             <div id="joystick-puck" class="joystick-puck"></div>
           </div>
@@ -122,7 +126,7 @@
         </div>
         <div class="controls-strip">
           <span><b>PC:</b> WASD/Arrows • Space Drift • Shift Nitro • E Fire</span>
-          <span><b>Touch:</b> Auto-Gas + Joystick Steer/Drift/Nitro/Fire</span>
+          <span><b>Touch:</b> Auto-Gas + Joystick (Left/Right Steer, Down Brake)</span>
           <span><b>Deck/Pad:</b> Stick • RT Gas • LT Drift • X Fire • Y Nitro</span>
         </div>
       </div>
@@ -188,6 +192,10 @@
             <span>Auto-Gas (Hands-Free Throttle)</span>
             <input type="checkbox" id="opt-autogas" />
           </label>
+          <button type="button" id="btn-steer-mode" class="toggle-row steer-mode-btn" aria-label="Toggle steering mode">
+            <span>Thumbstick Steering</span>
+            <strong id="steer-mode-label" class="steer-mode-pill">STEER: RC</strong>
+          </button>
         </div>
         <div class="modal-actions">
           <button id="btn-resume" class="btn btn-primary">RESUME</button>
@@ -217,6 +225,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js"></script>
+  <script type="module" src="./src/ui.js?v=20261225e"></script>
 </body>
 </html>

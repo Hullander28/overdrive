@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js";
-import { renderCarPreview } from "./cars.js";
-import { OverdriveGame, buildTrackGeometry } from "./game.js";
-import { audio } from "./audio.js";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261225e";
+import { renderCarPreview } from "./cars.js?v=20261225e";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261225e";
+import { audio } from "./audio.js?v=20261225e";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -555,6 +555,28 @@ els.optTouch.addEventListener("change", () => {
   persist();
   syncAudioAndTouch();
 });
+// Thumbstick steering mode toggle (Classic RC default, optional 360°)
+const steerModeBtn = document.getElementById("btn-steer-mode");
+const steerModeLabel = document.getElementById("steer-mode-label");
+const joystickEl = document.getElementById("touch-joystick");
+function syncSteerMode() {
+  const mode = game.steerMode === "360" ? "360" : "rc";
+  if (steerModeLabel) steerModeLabel.textContent = mode === "360" ? "STEER: 360°" : "STEER: RC";
+  if (steerModeBtn) steerModeBtn.setAttribute("aria-pressed", mode === "360" ? "true" : "false");
+  if (joystickEl) {
+    joystickEl.classList.toggle("steer-rc", mode === "rc");
+    joystickEl.classList.toggle("steer-360", mode === "360");
+  }
+}
+if (steerModeBtn) {
+  steerModeBtn.addEventListener("click", () => {
+    audio.playClick();
+    game.setSteerMode(game.steerMode === "360" ? "rc" : "360");
+    syncSteerMode();
+  });
+}
+syncSteerMode();
+
 els.optAutoGas.addEventListener("change", () => {
   save.autoGas = els.optAutoGas.checked;
   persist();
@@ -660,6 +682,9 @@ document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
 window.OVERDRIVE_DEBUG = {
   getState: () => ({
     mode: game.mode,
+    steerMode: game.steerMode,
+    autoGas: game.autoGas,
+    stick: { ...game.touchStick },
     trackId: game.trackDef?.id,
     cash: save.cash,
     selectedCar: save.selectedCar,
@@ -669,7 +694,9 @@ window.OVERDRIVE_DEBUG = {
     player: game.player ? {
       x: Math.round(game.player.x),
       y: Math.round(game.player.y),
+      angle: game.player.angle,
       speed: Math.round(Math.hypot(game.player.vx, game.player.vy)),
+      braking: !!game.player.braking,
       nitro: Number(game.player.nitro.toFixed(1)),
       drifting: game.player.drifting,
       weapon: game.player.weapon,
@@ -691,6 +718,22 @@ window.OVERDRIVE_DEBUG = {
   skipCountdown: () => {
     if (game.mode === "countdown") game.countdownTimer = 0.01;
   },
+  setStick: (x, y, active = true) => game.setTouchStick(x, y, active),
+  // QA: advance the fixed 60Hz simulation deterministically (used while paused)
+  stepSim: (frames = 1) => {
+    const was = game.mode;
+    if (was === "paused") game.mode = "racing";
+    for (let i = 0; i < frames; i++) game.update(1 / 60);
+    if (was === "paused") game.mode = "paused";
+  },
+  playerFull: () => game.player ? {
+    angle: game.player.angle, x: game.player.x, y: game.player.y,
+    vx: game.player.vx, vy: game.player.vy, speed: Math.hypot(game.player.vx, game.player.vy),
+    fwd: game.player.vx * Math.cos(game.player.angle) + game.player.vy * Math.sin(game.player.angle),
+    lat: game.player.vx * -Math.sin(game.player.angle) + game.player.vy * Math.cos(game.player.angle),
+    braking: !!game.player.braking, drifting: game.player.drifting,
+  } : null,
+  setSteerMode: (m) => { game.setSteerMode(m); syncSteerMode(); },
   setTouchMode: (on) => {
     save.touchControls = on ? "on" : "off";
     syncAudioAndTouch();

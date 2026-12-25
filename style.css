@@ -1570,3 +1570,51 @@ body.touch-active .weapon-hint {
 @media (max-height: 520px), (orientation: landscape) and (max-width: 1024px) {
   body:has(#screen-pause:not(.hidden)) #touch-controls { visibility: hidden; }
 }
+
+/* Thumbstick steering cues (Classic RC default, optional 360°) */
+.joy-cue {
+  position: absolute;
+  pointer-events: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  z-index: 1;
+}
+.cue-left { left: 7px; top: 50%; transform: translateY(-50%); color: #fde68a; }
+.cue-right { right: 7px; top: 50%; transform: translateY(-50%); color: #fde68a; }
+.cue-brake {
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 9px;
+  color: rgba(254, 202, 202, 0.9);
+}
+.cue-brake small { font-size: 7px; font-weight: 900; letter-spacing: 0.08em; margin-top: 1px; }
+.cue-throttle { left: 50%; top: 5px; transform: translateX(-50%); font-size: 9px; color: rgba(187, 247, 208, 0.75); }
+.joystick.steer-rc .joy-tick { display: none; }
+.joystick.steer-360 .joy-cue { display: none; }
+.joystick.steer-360 .tick-diag { background: rgba(253, 230, 138, 0.7); }
+
+/* Pause: steering mode toggle */
+.steer-mode-btn {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+}
+.steer-mode-pill {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+  white-space: nowrap;
+}
