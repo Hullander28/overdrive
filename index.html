@@ -9,7 +9,7 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css?v=20261226d" />
+  <link rel="stylesheet" href="./style.css?v=20261226e" />
 </head>
 <body>
   <div id="app">
@@ -32,6 +32,8 @@
           <span id="hud-time-val" class="hud-mono">0:00.0</span>
         </div>
       </div>
+
+      <div id="hud-cup-badge" class="hud-cup-badge hidden"></div>
 
       <div class="hud-top-center">
         <div id="hud-countdown" class="countdown hidden">3</div>
@@ -122,6 +124,7 @@
           <button id="btn-quick-race" class="btn btn-primary btn-lg">RACE NOW</button>
           <button id="btn-open-tracks" class="btn btn-secondary">TRACKS (10)</button>
           <button id="btn-open-garage" class="btn btn-accent">GARAGE</button>
+          <button id="btn-open-tournaments" class="btn btn-cup">🏆 TOURNAMENTS</button>
           <button id="btn-mute-title" class="btn btn-ghost" aria-label="Toggle Sound">🔊 MUTE</button>
         </div>
         <div class="controls-strip">
@@ -138,7 +141,10 @@
         <div class="panel-header">
           <button id="btn-tracks-back" class="btn btn-ghost btn-sm">← BACK</button>
           <h2>SELECT CIRCUIT</h2>
-          <div class="header-cash">$<span id="tracks-cash">0</span></div>
+          <div class="header-right-group">
+            <button id="btn-tracks-trophies" class="btn btn-ghost btn-sm trophy-header-btn">🏆 TROPHIES</button>
+            <div class="header-cash">$<span id="tracks-cash">0</span></div>
+          </div>
         </div>
         <div id="tracks-grid" class="tracks-grid"></div>
       </div>
@@ -172,6 +178,37 @@
             <div id="garage-upgrades-list" class="upgrades-list"></div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- CHAMPIONSHIP TOURNAMENTS SCREEN -->
+    <div id="screen-tournaments" class="screen overlay-screen hidden">
+      <div class="panel-shell tourn-shell">
+        <div class="panel-header">
+          <button id="btn-tournaments-back" class="btn btn-ghost btn-sm">← BACK</button>
+          <h2>CHAMPIONSHIP TOURNAMENTS</h2>
+          <div class="header-right-group">
+            <button id="btn-tournaments-trophies" class="btn btn-ghost btn-sm trophy-header-btn">🏆 TROPHY CASE</button>
+            <div class="header-cash">$<span id="tournaments-cash">0</span></div>
+          </div>
+        </div>
+        <div id="trophy-summary-bar" class="trophy-summary-bar"></div>
+        <div id="cups-grid" class="cups-grid"></div>
+      </div>
+    </div>
+
+    <!-- TROPHY CASE SCREEN -->
+    <div id="screen-trophies" class="screen overlay-screen hidden">
+      <div class="panel-shell trophy-shell">
+        <div class="panel-header">
+          <button id="btn-trophies-back" class="btn btn-ghost btn-sm">← BACK</button>
+          <h2>TROPHY CASE</h2>
+          <div id="trophies-total" class="trophy-total-chip"></div>
+        </div>
+        <div class="trophy-section-label">CHAMPIONSHIP CUP TROPHIES <span id="cup-trophy-count"></span></div>
+        <div id="cup-trophy-grid" class="cup-trophy-grid"></div>
+        <div class="trophy-section-label">TRACK TROPHIES <span id="track-trophy-count"></span></div>
+        <div id="track-trophy-grid" class="track-trophy-grid"></div>
       </div>
     </div>
 
@@ -221,7 +258,14 @@
         <div id="results-trophy" class="results-trophy">🏆</div>
         <h2 id="results-title">1ST PLACE!</h2>
         <div id="results-track-sub" class="results-sub">Patio Hairpin • 3 Laps</div>
+        <div id="results-cup-badge" class="results-cup-badge hidden"></div>
+        <div class="results-tabs hidden" id="results-tabs">
+          <button type="button" id="tab-race-finish" class="results-tab active">RACE FINISH</button>
+          <button type="button" id="tab-cup-standings" class="results-tab">CUP STANDINGS</button>
+        </div>
         <div id="results-standings" class="standings-list"></div>
+        <div id="results-cup-standings" class="standings-list cup-standings hidden"></div>
+        <div id="results-ceremony" class="ceremony-box hidden"></div>
         <div id="results-payout" class="payout-box"></div>
         <div id="results-unlock-note" class="unlock-note hidden"></div>
         <div class="modal-actions results-actions">
@@ -229,11 +273,12 @@
           <button id="btn-results-garage" class="btn btn-accent">GARAGE</button>
           <button id="btn-results-retry" class="btn btn-secondary">RACE AGAIN</button>
           <button id="btn-results-menu" class="btn btn-ghost">TRACKS</button>
+          <button id="btn-results-quit-cup" class="btn btn-ghost hidden">QUIT CUP</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js?v=20261226d"></script>
+  <script type="module" src="./src/ui.js?v=20261226e"></script>
 </body>
 </html>

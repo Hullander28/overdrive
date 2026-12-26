@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226d";
-import { Renderer3D } from "./renderer3d.js?v=20261226d";
-import { audio } from "./audio.js?v=20261226d";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226e";
+import { Renderer3D } from "./renderer3d.js?v=20261226e";
+import { audio } from "./audio.js?v=20261226e";
 
 const SPLINE_SAMPLES = 560;
 
@@ -1517,6 +1517,7 @@ export class OverdriveGame {
       standings: standings.map((c, idx) => ({
         place: idx + 1,
         name: c.name,
+        carId: c.def.id,
         carName: c.def.name,
         isPlayer: c.isPlayer,
         kos: c.kos,

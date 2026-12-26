@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226d";
-import { renderCarPreview } from "./cars.js?v=20261226d";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226d";
-import { audio } from "./audio.js?v=20261226d";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226e";
+import { renderCarPreview } from "./cars.js?v=20261226e";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226e";
+import { audio } from "./audio.js?v=20261226e";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -15,6 +15,8 @@ function defaultSave() {
     unlockedTracks: ["patio", "sandbox"],
     upgrades: {},
     bestFinishes: {},
+    trackTrophies: {}, // trackId -> "gold" | "silver" | "bronze" (best ever)
+    cupTrophies: {},   // cupId -> "gold" | "silver" | "bronze" (best ever)
     soundMuted: false,
     touchControls: "auto", // auto | on | off
     autoGas: true,
@@ -32,6 +34,24 @@ function loadSave() {
 }
 
 let save = loadSave();
+// Migrate older saves: derive track trophies from previously recorded best finishes
+// (never removes anything a player already earned).
+function upgradeTrophy(map, key, tier) {
+  if (!tier) return false;
+  const cur = map[key];
+  if (!cur || (TROPHY_RANK[tier] || 0) > (TROPHY_RANK[cur] || 0)) { map[key] = tier; return true; }
+  return false;
+}
+function migrateTrophies() {
+  if (!save.trackTrophies || typeof save.trackTrophies !== "object") save.trackTrophies = {};
+  if (!save.cupTrophies || typeof save.cupTrophies !== "object") save.cupTrophies = {};
+  if (!Array.isArray(save.unlockedCars)) save.unlockedCars = ["stinger"];
+  for (const [tid, best] of Object.entries(save.bestFinishes || {})) {
+    const t = trophyForPlace(Number(best));
+    if (t) upgradeTrophy(save.trackTrophies, tid, t);
+  }
+}
+migrateTrophies();
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
@@ -56,6 +76,27 @@ const els = {
   screenGarage: document.getElementById("screen-garage"),
   screenPause: document.getElementById("screen-pause"),
   screenResults: document.getElementById("screen-results"),
+  screenTournaments: document.getElementById("screen-tournaments"),
+  screenTrophies: document.getElementById("screen-trophies"),
+  tournamentsCash: document.getElementById("tournaments-cash"),
+  trophySummaryBar: document.getElementById("trophy-summary-bar"),
+  cupsGrid: document.getElementById("cups-grid"),
+  cupTrophyGrid: document.getElementById("cup-trophy-grid"),
+  trackTrophyGrid: document.getElementById("track-trophy-grid"),
+  cupTrophyCount: document.getElementById("cup-trophy-count"),
+  trackTrophyCount: document.getElementById("track-trophy-count"),
+  trophiesTotal: document.getElementById("trophies-total"),
+  hudCupBadge: document.getElementById("hud-cup-badge"),
+  resultsCupBadge: document.getElementById("results-cup-badge"),
+  resultsTabs: document.getElementById("results-tabs"),
+  tabRaceFinish: document.getElementById("tab-race-finish"),
+  tabCupStandings: document.getElementById("tab-cup-standings"),
+  resultsCupStandings: document.getElementById("results-cup-standings"),
+  resultsCeremony: document.getElementById("results-ceremony"),
+  btnResultsQuitCup: document.getElementById("btn-results-quit-cup"),
+  btnResultsRetry: document.getElementById("btn-results-retry"),
+  btnResultsGarage: document.getElementById("btn-results-garage"),
+  btnResultsMenu: document.getElementById("btn-results-menu"),
 
   hudPosVal: document.getElementById("hud-pos-val"),
   hudPosTotal: document.getElementById("hud-pos-total"),
@@ -142,10 +183,14 @@ function hideAllScreens() {
   els.screenGarage.classList.add("hidden");
   els.screenPause.classList.add("hidden");
   els.screenResults.classList.add("hidden");
+  els.screenTournaments.classList.add("hidden");
+  els.screenTrophies.classList.add("hidden");
   if (garageRaf) { cancelAnimationFrame(garageRaf); garageRaf = null; }
 }
 
 function showTitle() {
+  cupState = null;
+  garageReturnTo = null;
   hideAllScreens();
   els.hud.classList.add("hidden");
   els.touchControls.classList.add("hidden");
@@ -182,6 +227,7 @@ function renderTrackCards() {
     drawTrackThumb(thumb, tr);
 
     card.appendChild(thumb);
+    card.insertAdjacentHTML("beforeend", trophyBadgeSVG(save.trackTrophies[tr.id], "track-trophy-badge"));
     card.insertAdjacentHTML("beforeend", `
       <div class="track-meta">
         <span class="track-name">${tr.index + 1}. ${tr.name}</span>
@@ -308,8 +354,9 @@ function renderGarage() {
 
   if (!unlocked) {
     els.garageCarAction.innerHTML = `
-      <button id="btn-buy-car" class="btn btn-primary" ${save.cash < car.cost ? "disabled" : ""}>
-        UNLOCK ${car.name.toUpperCase()} ($${car.cost})
+      <div class="car-price-badge ${save.cash < car.cost ? "cant-afford" : "can-afford"}">${save.cash < car.cost ? "🔒" : "💰"} ${car.name.toUpperCase()} · $${car.cost.toLocaleString()} COINS</div>
+      <button id="btn-buy-car" class="btn btn-primary btn-buy-car ${save.cash < car.cost ? "muted" : "affordable"}" ${save.cash < car.cost ? "disabled" : ""}>
+        ${save.cash < car.cost ? `BUY (${car.cost.toLocaleString()} COINS) · NEED $${(car.cost - save.cash).toLocaleString()} MORE` : `BUY (${car.cost.toLocaleString()} COINS)`}
       </button>
     `;
     document.getElementById("btn-buy-car").addEventListener("click", () => {
@@ -319,7 +366,11 @@ function renderGarage() {
         save.selectedCar = car.id;
         persist();
         audio.playUpgrade();
+        audio.playVictory();
         renderGarage();
+        els.garageCarAction.classList.remove("just-bought");
+        void els.garageCarAction.offsetWidth;
+        els.garageCarAction.classList.add("just-bought");
       }
     });
   } else if (!equipped) {
@@ -352,7 +403,7 @@ function renderGarage() {
           <span>${c.name}</span>
           <span class="roster-swatch" style="background:${c.primary}"></span>
         </div>
-        <div class="roster-pill-sub">${isEq ? "Equipped" : isUnl ? c.role : `🔒 $${c.cost}`}</div>
+        <div class="roster-pill-sub">${isEq ? "Equipped" : isUnl ? (c.cost === 0 ? "Starter · Free" : c.role) : `🔒 $${c.cost.toLocaleString()}`}</div>
       </button>
     `;
   }).join("");
@@ -405,14 +456,28 @@ function renderGarage() {
   });
 }
 
-function launchRace(trackId) {
+function launchRace(trackId, opts = {}) {
+  if (!opts.cup) cupState = null;
   currentTrackId = trackId;
   liveRaceCash = 0;
   hideAllScreens();
   els.hud.classList.remove("hidden");
   els.hudCashVal.textContent = save.cash;
+  updateHudCupBadge();
   syncAudioAndTouch();
-  game.startRace(trackId, save.selectedCar, save.upgrades);
+  const carId = cupState ? cupState.carId : save.selectedCar;
+  game.startRace(trackId, carId, save.upgrades);
+}
+
+function updateHudCupBadge() {
+  if (!els.hudCupBadge) return;
+  if (cupState) {
+    const cup = getCupById(cupState.cupId);
+    els.hudCupBadge.textContent = `${cup.name.toUpperCase()} · RACE ${cupState.raceIdx + 1}/${cup.tracks.length}`;
+    els.hudCupBadge.classList.remove("hidden");
+  } else {
+    els.hudCupBadge.classList.add("hidden");
+  }
 }
 
 // Backgrounding / exiting the app mid-race: open the Pause screen so the player
@@ -463,6 +528,10 @@ function showResults(res) {
   const prevBest = save.bestFinishes[res.track.id];
   if (!prevBest || res.place < prevBest) save.bestFinishes[res.track.id] = res.place;
 
+  // Track trophy (Gold 1st / Silver 2nd / Bronze 3rd) — upgrades only when improved.
+  const raceTrophy = trophyForPlace(res.place);
+  const trackTrophyUpgraded = upgradeTrophy(save.trackTrophies, res.track.id, raceTrophy);
+
   // Unlock next track automatically on Podium finish (Top 3)
   let unlockedMsg = null;
   const nextTrack = TRACKS[res.track.index + 1];
@@ -487,6 +556,7 @@ function showResults(res) {
     <div class="payout-line"><span>Placement Purse</span><span>+$${res.payout.placement}</span></div>
     <div class="payout-line"><span>Knockout Bonus</span><span>+$${res.payout.ko}</span></div>
     <div class="payout-line"><span>Drift Streak Bonus</span><span>+$${res.payout.drift}</span></div>
+    ${raceTrophy ? `<div class="payout-line trophy-earned-line"><span>Track Trophy</span><span class="trophy-inline">${trophyBadgeSVG(raceTrophy, "mini-trophy")} ${raceTrophy.toUpperCase()}${trackTrophyUpgraded ? " · NEW BEST!" : ""}</span></div>` : ""}
     <div class="payout-total"><span>TOTAL EARNED</span><span>+$${res.payout.total} (Bank: $${save.cash})</span></div>
   `;
 
@@ -499,6 +569,317 @@ function showResults(res) {
 
   const canGoNext = nextTrack && save.unlockedTracks.includes(nextTrack.id);
   els.btnResultsNext.classList.toggle("hidden", !canGoNext);
+
+  // Reset cup-specific UI, then layer it on if this race belonged to a Cup.
+  els.resultsPayout.classList.remove("hidden");
+  const card = els.screenResults.querySelector(".results-card");
+  card.classList.remove("cup-mode", "ceremony-mode", "show-cup");
+  els.resultsCupBadge.classList.add("hidden");
+  els.resultsTabs.classList.add("hidden");
+  els.resultsCupStandings.classList.add("hidden");
+  els.resultsCeremony.classList.add("hidden");
+  els.resultsStandings.classList.remove("hidden");
+  els.btnResultsQuitCup.classList.add("hidden");
+  els.btnResultsRetry.classList.remove("hidden");
+  els.btnResultsMenu.classList.remove("hidden");
+  els.btnResultsGarage.classList.remove("hidden");
+  els.btnResultsNext.textContent = "NEXT TRACK";
+  els.btnResultsMenu.textContent = "TRACKS";
+
+  if (cupState && cupState.trackId === res.track.id && !cupState.scored) {
+    applyCupRaceResult(res);
+  } else if (cupState) {
+    renderCupResults();
+  }
+}
+
+
+// ==================== TROPHIES ====================
+const TROPHY_COLORS = {
+  gold:   { a: "#fff4b8", b: "#f5c542", c: "#b7791f", edge: "#8a5a12", ribbon: "#dc2626" },
+  silver: { a: "#ffffff", b: "#d5dbe3", c: "#8b95a3", edge: "#5b6470", ribbon: "#2563eb" },
+  bronze: { a: "#f8d3b0", b: "#d08a52", c: "#8c4f26", edge: "#623414", ribbon: "#16a34a" },
+};
+let trophySvgSeq = 0;
+// Crisp miniature RC cup badge. tier = gold|silver|bronze, or null/undefined for an un-earned outline.
+function trophyBadgeSVG(tier, cls = "") {
+  const id = `tg${++trophySvgSeq}`;
+  const label = tier ? `${tier} trophy` : "no trophy yet";
+  if (!tier || !TROPHY_COLORS[tier]) {
+    return `<svg class="trophy-svg trophy-empty ${cls}" viewBox="0 0 40 44" role="img" aria-label="${label}">
+      <path d="M11 6h18v9a9 9 0 0 1-18 0z" fill="none" stroke="rgba(255,255,255,0.38)" stroke-width="2" stroke-dasharray="3 2"/>
+      <path d="M11 9H6.5a4.5 4.5 0 0 0 5 6.5M29 9h4.5a4.5 4.5 0 0 1-5 6.5" fill="none" stroke="rgba(255,255,255,0.32)" stroke-width="1.8"/>
+      <path d="M20 24v6M14 36h12M16 30h8v6h-8z" fill="none" stroke="rgba(255,255,255,0.32)" stroke-width="1.8"/>
+    </svg>`;
+  }
+  const c = TROPHY_COLORS[tier];
+  return `<svg class="trophy-svg trophy-${tier} ${cls}" viewBox="0 0 40 44" role="img" aria-label="${label}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${c.a}"/><stop offset="0.45" stop-color="${c.b}"/><stop offset="1" stop-color="${c.c}"/>
+    </linearGradient></defs>
+    <path d="M15 3.5l5 6 5-6" fill="none" stroke="${c.ribbon}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M10.5 8h19v8.5a9.5 9.5 0 0 1-19 0z" fill="url(#${id})" stroke="${c.edge}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M10.5 11H6a4.8 4.8 0 0 0 5.2 7" fill="none" stroke="${c.c}" stroke-width="2"/>
+    <path d="M29.5 11H34a4.8 4.8 0 0 1-5.2 7" fill="none" stroke="${c.c}" stroke-width="2"/>
+    <path d="M14 10.5v5.5" stroke="rgba(255,255,255,0.75)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M20 12.2l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z" fill="${c.edge}" opacity="0.8"/>
+    <path d="M18 25.5h4V31h-4z" fill="url(#${id})" stroke="${c.edge}" stroke-width="1"/>
+    <path d="M14.5 31h11l1.5 4h-14z" fill="url(#${id})" stroke="${c.edge}" stroke-width="1.1" stroke-linejoin="round"/>
+    <rect x="11.5" y="35" width="17" height="5" rx="1.4" fill="${c.c}" stroke="${c.edge}" stroke-width="1.1"/>
+  </svg>`;
+}
+
+function countTrophies(map, keys) {
+  const out = { gold: 0, silver: 0, bronze: 0, earned: 0 };
+  for (const k of keys) {
+    const t = map[k];
+    if (t && out[t] !== undefined) { out[t]++; out.earned++; }
+  }
+  return out;
+}
+function medalTallyHTML(c) {
+  return `<span class="tally"><span class="tally-item">${trophyBadgeSVG("gold", "mini-trophy")}${c.gold}</span>` +
+    `<span class="tally-item">${trophyBadgeSVG("silver", "mini-trophy")}${c.silver}</span>` +
+    `<span class="tally-item">${trophyBadgeSVG("bronze", "mini-trophy")}${c.bronze}</span></span>`;
+}
+
+// ==================== CHAMPIONSHIP TOURNAMENTS ====================
+// cupState lives only for the duration of a Cup run (points are not persisted mid-cup;
+// earned trophies & coins are persisted immediately).
+let cupState = null;
+let trophiesReturnTo = "tournaments";
+let garageReturnTo = null;
+let lastCupResultsRender = null;
+
+function showTournaments() {
+  cupState = null;
+  hideAllScreens();
+  els.hud.classList.add("hidden");
+  els.touchControls.classList.add("hidden");
+  document.body.classList.remove("touch-active");
+  els.screenTournaments.classList.remove("hidden");
+  renderTournaments();
+  game.startAttract();
+}
+
+function renderTournaments() {
+  els.tournamentsCash.textContent = save.cash.toLocaleString();
+  const cupC = countTrophies(save.cupTrophies, CUPS.map((c) => c.id));
+  const trkC = countTrophies(save.trackTrophies, TRACKS.map((t) => t.id));
+  els.trophySummaryBar.innerHTML = `
+    <button type="button" class="trophy-summary-btn" id="btn-summary-trophies">
+      <span class="summary-title">🏆 TROPHY CASE</span>
+      <span class="summary-group"><b>CUP TROPHIES</b> ${cupC.earned} / ${CUPS.length} ${medalTallyHTML(cupC)}</span>
+      <span class="summary-group"><b>TRACK TROPHIES</b> ${trkC.earned} / ${TRACKS.length} ${medalTallyHTML(trkC)}</span>
+      <span class="summary-open">VIEW →</span>
+    </button>`;
+  document.getElementById("btn-summary-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tournaments"); });
+
+  els.cupsGrid.innerHTML = CUPS.map((cup) => {
+    const tier = save.cupTrophies[cup.id];
+    const tracks = cup.tracks.map((tid, i) => `<li><span class="cup-race-no">R${i + 1}</span>${getTrackById(tid).name}</li>`).join("");
+    return `
+      <div class="cup-card cup-${cup.id}" data-cup="${cup.id}">
+        <div class="cup-card-top">
+          <div class="cup-trophy-slot ${tier ? "earned" : ""}">${trophyBadgeSVG(tier, "cup-trophy")}<span class="cup-trophy-label">${tier ? tier.toUpperCase() : "NO TROPHY"}</span></div>
+          <div class="cup-card-heading">
+            <div class="cup-name">${cup.name}</div>
+            <span class="diff-badge diff-${cup.tier.split(" ")[0].toLowerCase()}">${cup.tier}</span>
+            <span class="cup-races">${cup.tracks.length} RACES</span>
+          </div>
+        </div>
+        <ol class="cup-track-list">${tracks}</ol>
+        <div class="cup-purse">
+          <span class="cup-purse-title">BONUS PURSE</span>
+          <span class="cup-purse-vals"><span>${trophyBadgeSVG("gold", "mini-trophy")}+$${cup.bonus[0].toLocaleString()}</span><span>${trophyBadgeSVG("silver", "mini-trophy")}+$${cup.bonus[1].toLocaleString()}</span><span>${trophyBadgeSVG("bronze", "mini-trophy")}+$${cup.bonus[2].toLocaleString()}</span></span>
+        </div>
+        <button class="btn btn-primary cup-race-btn" data-race-cup="${cup.id}">RACE CUP</button>
+      </div>`;
+  }).join("");
+  els.cupsGrid.querySelectorAll("[data-race-cup]").forEach((btn) => {
+    btn.addEventListener("click", () => { audio.playClick(); startCup(btn.dataset.raceCup); });
+  });
+}
+
+function showTrophies(from = "tournaments") {
+  trophiesReturnTo = from;
+  hideAllScreens();
+  els.hud.classList.add("hidden");
+  els.touchControls.classList.add("hidden");
+  document.body.classList.remove("touch-active");
+  els.screenTrophies.classList.remove("hidden");
+  renderTrophyCase();
+}
+
+function renderTrophyCase() {
+  const cupC = countTrophies(save.cupTrophies, CUPS.map((c) => c.id));
+  const trkC = countTrophies(save.trackTrophies, TRACKS.map((t) => t.id));
+  els.trophiesTotal.innerHTML = `🏆 ${cupC.earned + trkC.earned} / ${CUPS.length + TRACKS.length} ${medalTallyHTML({ gold: cupC.gold + trkC.gold, silver: cupC.silver + trkC.silver, bronze: cupC.bronze + trkC.bronze })}`;
+  els.cupTrophyCount.textContent = `(${cupC.earned} / ${CUPS.length})`;
+  els.trackTrophyCount.textContent = `(${trkC.earned} / ${TRACKS.length})`;
+  els.cupTrophyGrid.innerHTML = CUPS.map((cup) => {
+    const t = save.cupTrophies[cup.id];
+    return `<div class="trophy-tile cup-tile ${t ? "earned tier-" + t : "unearned"}" data-cup-trophy="${cup.id}">
+      ${trophyBadgeSVG(t, "tile-trophy")}
+      <div class="tile-name">${cup.name}</div>
+      <div class="tile-sub">${cup.tracks.length} races · ${cup.tier}</div>
+      <div class="tile-tier">${t ? t.toUpperCase() : "—"}</div>
+    </div>`;
+  }).join("");
+  els.trackTrophyGrid.innerHTML = TRACKS.map((tr) => {
+    const t = save.trackTrophies[tr.id];
+    const best = save.bestFinishes[tr.id];
+    return `<div class="trophy-tile track-tile ${t ? "earned tier-" + t : "unearned"}" data-track-trophy="${tr.id}">
+      ${trophyBadgeSVG(t, "tile-trophy")}
+      <div class="tile-name">${tr.index + 1}. ${tr.name}</div>
+      <div class="tile-tier">${t ? t.toUpperCase() : best ? `BEST #${best}` : "—"}</div>
+    </div>`;
+  }).join("");
+}
+
+function startCup(cupId) {
+  const cup = getCupById(cupId);
+  cupState = {
+    cupId: cup.id,
+    raceIdx: 0,
+    trackId: cup.tracks[0],
+    carId: save.selectedCar,
+    entrants: {},
+    scored: false,
+    lastRace: null,
+    final: null,
+  };
+  launchCupRace();
+}
+
+function launchCupRace() {
+  const cup = getCupById(cupState.cupId);
+  cupState.trackId = cup.tracks[cupState.raceIdx];
+  cupState.scored = false;
+  lastCupResultsRender = null;
+  launchRace(cupState.trackId, { cup: true });
+}
+
+function entrantKey(st) { return st.isPlayer ? "player" : `ai:${st.carId}`; }
+
+function cupStandingsSorted() {
+  return Object.values(cupState.entrants).sort((a, b) =>
+    (b.pts - a.pts) || (a.lastPlace - b.lastPlace) || (a.isPlayer ? -1 : b.isPlayer ? 1 : 0));
+}
+
+function applyCupRaceResult(res) {
+  const cup = getCupById(cupState.cupId);
+  for (const st of res.standings) {
+    const key = entrantKey(st);
+    if (!cupState.entrants[key]) {
+      cupState.entrants[key] = { key, name: st.isPlayer ? "YOU" : st.carName, carName: st.carName, isPlayer: st.isPlayer, pts: 0, lastPlace: 10, gained: 0 };
+    }
+    const e = cupState.entrants[key];
+    e.gained = POINTS_TABLE[Math.min(st.place, POINTS_TABLE.length) - 1] || 0;
+    e.pts += e.gained;
+    e.lastPlace = st.place;
+    e.racePlace = st.place;
+  }
+  cupState.scored = true;
+  cupState.lastRace = { place: res.place, trackId: res.track.id };
+  const isLast = cupState.raceIdx >= cup.tracks.length - 1;
+  if (isLast) finalizeCup();
+  renderCupResults();
+}
+
+function finalizeCup() {
+  const cup = getCupById(cupState.cupId);
+  const sorted = cupStandingsSorted();
+  const place = sorted.findIndex((e) => e.isPlayer) + 1;
+  const trophy = trophyForPlace(place);
+  const bonus = place <= 3 ? cup.bonus[place - 1] : 0;
+  const prev = save.cupTrophies[cup.id] || null;
+  const upgraded = upgradeTrophy(save.cupTrophies, cup.id, trophy);
+  save.cash += bonus;
+  persist();
+  cupState.final = { place, trophy, bonus, prev, upgraded, best: save.cupTrophies[cup.id] || null };
+  audio.playVictory();
+  audio.playAnnouncer(place === 1 ? "win" : place <= 3 ? "podium" : "finish", { priority: 3 });
+}
+
+function cupStandingsHTML() {
+  const sorted = cupStandingsSorted();
+  return sorted.map((e, i) => `
+    <div class="standing-row cup-standing-row ${e.isPlayer ? "is-player" : ""}">
+      <span class="cs-name">#${i + 1} ${e.isPlayer ? `YOU (${e.carName})` : e.name}</span>
+      <span class="cs-pts"><em>+${e.gained} pts</em> <b>${e.pts} pts</b></span>
+    </div>`).join("");
+}
+
+function renderCupResults() {
+  if (!cupState) return;
+  const cup = getCupById(cupState.cupId);
+  const card = els.screenResults.querySelector(".results-card");
+  const total = cup.tracks.length;
+  card.classList.add("cup-mode");
+  els.btnResultsRetry.classList.add("hidden");
+  els.btnResultsMenu.classList.add("hidden");
+  els.btnResultsQuitCup.classList.remove("hidden");
+  els.resultsCupStandings.innerHTML = cupStandingsHTML();
+  els.resultsCupBadge.classList.remove("hidden");
+
+  if (cupState.final) {
+    const f = cupState.final;
+    card.classList.add("ceremony-mode");
+    els.resultsTabs.classList.add("hidden");
+    els.resultsStandings.classList.add("hidden");
+    els.resultsCupStandings.classList.remove("hidden");
+    els.resultsCeremony.classList.remove("hidden");
+    els.resultsCupBadge.textContent = `${cup.name.toUpperCase()} · FINAL STANDINGS`;
+    els.resultsTrophy.innerHTML = f.trophy ? trophyBadgeSVG(f.trophy, "ceremony-trophy") : "🏁";
+    els.resultsTitle.innerHTML = f.place === 1 ? `${cup.name.toUpperCase()} CHAMPION!` : `${ordinal(f.place)} IN THE ${cup.name.toUpperCase()}!`;
+    els.resultsSub.textContent = `${total} races complete`;
+    const trophyLine = f.trophy
+      ? `<div class="ceremony-award tier-${f.trophy}">${trophyBadgeSVG(f.trophy, "award-trophy")}<div><b>${f.trophy.toUpperCase()} CUP TROPHY</b><span>${f.upgraded ? (f.prev ? `Upgraded from ${f.prev.toUpperCase()}!` : "Added to your Trophy Case!") : `Best: ${String(f.best).toUpperCase()}`}</span></div></div>`
+      : `<div class="ceremony-award no-award"><div><b>NO CUP TROPHY</b><span>Finish Top 3 in the Cup to earn one!</span></div></div>`;
+    els.resultsCeremony.innerHTML = `
+      <div class="ceremony-title">🏆 CUP CEREMONY</div>
+      ${trophyLine}
+      <div class="ceremony-bonus"><span>CHAMPIONSHIP BONUS</span><b>+$${f.bonus.toLocaleString()}</b></div>
+      <div class="ceremony-bank">Bank: $${save.cash.toLocaleString()}</div>`;
+    els.resultsPayout.classList.add("hidden");
+    els.resultsUnlockNote.classList.add("hidden");
+    els.btnResultsNext.textContent = "TROPHY CASE";
+    els.btnResultsNext.classList.remove("hidden");
+    els.btnResultsQuitCup.textContent = "TOURNAMENTS";
+    els.btnResultsGarage.classList.add("hidden");
+  } else {
+    els.resultsPayout.classList.remove("hidden");
+    els.resultsCupBadge.textContent = `${cup.name.toUpperCase()} · RACE ${cupState.raceIdx + 1}/${total} COMPLETE`;
+    els.resultsTabs.classList.remove("hidden");
+    els.btnResultsNext.textContent = "NEXT RACE →";
+    els.btnResultsNext.classList.remove("hidden");
+    els.btnResultsQuitCup.textContent = "QUIT CUP";
+    setCupTab(cupState.tab || "race");
+  }
+  lastCupResultsRender = true;
+}
+
+function setCupTab(which) {
+  if (!cupState) return;
+  cupState.tab = which;
+  const card = els.screenResults.querySelector(".results-card");
+  const cup = which === "cup";
+  card.classList.toggle("show-cup", cup);
+  els.tabRaceFinish.classList.toggle("active", !cup);
+  els.tabCupStandings.classList.toggle("active", cup);
+  els.resultsStandings.classList.toggle("hidden", cup);
+  els.resultsCupStandings.classList.toggle("hidden", !cup);
+  // Desktop: show Race Finish and Cup Standings side by side.
+  if (window.matchMedia("(min-width: 1025px) and (min-height: 521px)").matches) {
+    els.resultsStandings.classList.remove("hidden");
+    els.resultsCupStandings.classList.remove("hidden");
+  }
+}
+
+function quitCup() {
+  cupState = null;
+  lastCupResultsRender = null;
 }
 
 // Create Game Engine
@@ -553,8 +934,36 @@ const game = new OverdriveGame(els.canvas, els.minimap, {
 document.getElementById("btn-quick-race").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
 document.getElementById("btn-open-tracks").addEventListener("click", () => { audio.playClick(); showTrackSelect(); });
 document.getElementById("btn-open-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
+document.getElementById("btn-open-tournaments").addEventListener("click", () => { audio.playClick(); showTournaments(); });
+document.getElementById("btn-tournaments-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
+document.getElementById("btn-tournaments-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tournaments"); });
+document.getElementById("btn-tracks-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tracks"); });
+document.getElementById("btn-trophies-back").addEventListener("click", () => {
+  audio.playClick();
+  if (trophiesReturnTo === "tracks") showTrackSelect();
+  else if (trophiesReturnTo === "ceremony") showTournaments();
+  else showTournaments();
+});
+els.tabRaceFinish.addEventListener("click", () => { audio.playClick(); setCupTab("race"); });
+els.tabCupStandings.addEventListener("click", () => { audio.playClick(); setCupTab("cup"); });
+els.btnResultsQuitCup.addEventListener("click", () => {
+  audio.playClick();
+  const wasFinal = !!(cupState && cupState.final);
+  quitCup();
+  if (wasFinal) showTournaments(); else showTitle();
+});
 document.getElementById("btn-tracks-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
-document.getElementById("btn-garage-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
+document.getElementById("btn-garage-back").addEventListener("click", () => {
+  audio.playClick();
+  if (garageReturnTo === "cupResults" && cupState && lastCupResultsRender) {
+    garageReturnTo = null;
+    hideAllScreens();
+    els.screenResults.classList.remove("hidden");
+    return;
+  }
+  garageReturnTo = null;
+  showTitle();
+});
 
 document.getElementById("btn-pause-hud").addEventListener("click", () => { audio.playClick(); togglePause(); });
 els.btnMuteHud.addEventListener("click", () => {
@@ -664,17 +1073,28 @@ els.optAutoGas.addEventListener("change", () => {
 document.getElementById("btn-resume").addEventListener("click", () => { audio.playClick(); togglePause(); });
 document.getElementById("btn-restart").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
 document.getElementById("btn-pause-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
-document.getElementById("btn-exit-menu").addEventListener("click", () => { audio.playClick(); showTitle(); });
+document.getElementById("btn-exit-menu").addEventListener("click", () => { audio.playClick(); quitCup(); showTitle(); });
 
 els.btnResultsNext.addEventListener("click", () => {
   audio.playClick();
+  if (cupState) {
+    if (cupState.final) { quitCup(); showTrophies("ceremony"); return; }
+    cupState.raceIdx += 1;
+    cupState.tab = "race";
+    launchCupRace();
+    return;
+  }
   const cur = getTrackById(currentTrackId);
   const next = TRACKS[cur.index + 1];
   if (next) launchRace(next.id);
 });
-document.getElementById("btn-results-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
+document.getElementById("btn-results-garage").addEventListener("click", () => {
+  audio.playClick();
+  garageReturnTo = (cupState && !cupState.final) ? "cupResults" : null;
+  showGarage();
+});
 document.getElementById("btn-results-retry").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
-document.getElementById("btn-results-menu").addEventListener("click", () => { audio.playClick(); showTrackSelect(); });
+document.getElementById("btn-results-menu").addEventListener("click", () => { audio.playClick(); quitCup(); showTrackSelect(); });
 
 // Wire multi-touch buttons cleanly with Pointer Events
 document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
@@ -837,6 +1257,11 @@ window.OVERDRIVE_DEBUG = {
   openGarage: () => showGarage(),
   openTracks: () => showTrackSelect(),
   openTitle: () => showTitle(),
+  openTournaments: () => showTournaments(),
+  openTrophies: () => showTrophies("tournaments"),
+  startCup: (id) => startCup(id),
+  getSave: () => JSON.parse(JSON.stringify(save)),
+  getCupState: () => cupState ? JSON.parse(JSON.stringify({ ...cupState, standings: cupStandingsSorted() })) : null,
   selectGarageCar: (id) => { garageViewingCarId = id; renderGarage(); },
 };
 

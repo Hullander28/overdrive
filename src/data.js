@@ -29,7 +29,7 @@ export const CARS = [
     role: "Monster Truck",
     tagline: "Heavy hull & oversized treads; shrugs off hits and bullies rivals.",
     bodyType: "monster",
-    cost: 450,
+    cost: 950,
     maxCharges: 1,
     primary: "#4d6b3c",
     secondary: "#374151",
@@ -44,7 +44,7 @@ export const CARS = [
     role: "Street Truggy",
     tagline: "Tightest cornering and fastest drift-to-nitro charge.",
     bodyType: "truggy",
-    cost: 700,
+    cost: 1350,
     maxCharges: 1,
     primary: "#f97316",
     secondary: "#18181b",
@@ -59,7 +59,7 @@ export const CARS = [
     role: "Armored Short-Course Van",
     tagline: "Tough chassis that holds 2 weapon charges per crate!",
     bodyType: "van",
-    cost: 1050,
+    cost: 1850,
     maxCharges: 2,
     primary: "#4b6584",
     secondary: "#facc15",
@@ -74,7 +74,7 @@ export const CARS = [
     role: "Carbon Drift Coupe",
     tagline: "Top straight-line speed and long chained drifts for clean racers.",
     bodyType: "coupe",
-    cost: 1450,
+    cost: 2400,
     maxCharges: 1,
     primary: "#0ea5e9",
     secondary: "#1e293b",
@@ -89,7 +89,7 @@ export const CARS = [
     role: "Pro Trophy Beast",
     tagline: "Late-game brushless powerhouse with max accel & reinforced cage.",
     bodyType: "trophy",
-    cost: 2100,
+    cost: 3100,
     maxCharges: 1,
     primary: "#7c3aed",
     secondary: "#eab308",
@@ -104,7 +104,7 @@ export const CARS = [
     role: "Lime Carbon Touring Coupe",
     tagline: "Low-slung lime & carbon touring coupe: highest top speed and sharp drift control.",
     bodyType: "viper",
-    cost: 2600,
+    cost: 4750,
     maxCharges: 1,
     primary: "#84cc16",
     secondary: "#1f242b",
@@ -119,7 +119,7 @@ export const CARS = [
     role: "Desert Trophy Truck",
     tagline: "Lifted burnt-orange rammer that shrugs off rough & slick patches and hits hard.",
     bodyType: "kodiak",
-    cost: 3100,
+    cost: 3900,
     maxCharges: 1,
     primary: "#ea580c",
     secondary: "#1c1c1f",
@@ -134,7 +134,7 @@ export const CARS = [
     role: "Open-Wheel Formula Buggy",
     tagline: "Cobalt & gold open-wheeler: lightning launch and the tightest cornering radius.",
     bodyType: "hornet",
-    cost: 3600,
+    cost: 5600,
     maxCharges: 1,
     primary: "#1d4ed8",
     secondary: "#facc15",
@@ -149,7 +149,7 @@ export const CARS = [
     role: "Twin-Fin Prototype",
     tagline: "Pearl-white & crimson pro all-rounder with the fastest nitro recharge in the field.",
     bodyType: "phantom",
-    cost: 4200,
+    cost: 6800,
     maxCharges: 1,
     primary: "#f1f5f9",
     secondary: "#be123c",
@@ -237,7 +237,7 @@ export const TRACKS = [
     rivals: 3,
     aiSkill: 0.84,
     unlockCost: 0,
-    purse: [300, 180, 110, 60],
+    purse: [220, 155, 110, 80, 65, 50, 35, 30, 25, 20],
     points: [
       { x: 847, y: 2573 }, { x: 2011, y: 2631 }, { x: 3175, y: 2592 }, { x: 3902, y: 2282 },
       { x: 4096, y: 1749 }, { x: 3854, y: 1215 }, { x: 3175, y: 973 }, { x: 2399, y: 1021 },
@@ -274,7 +274,7 @@ export const TRACKS = [
     rivals: 3,
     aiSkill: 0.88,
     unlockCost: 0,
-    purse: [400, 240, 150, 80],
+    purse: [230, 165, 115, 85, 70, 50, 35, 30, 25, 20],
     points: [
       { x: 1103, y: 2517 }, { x: 2221, y: 2603 }, { x: 3339, y: 2474 }, { x: 3898, y: 1958 },
       { x: 3683, y: 1442 }, { x: 3898, y: 1055 }, { x: 3339, y: 754 }, { x: 2565, y: 883 },
@@ -314,7 +314,7 @@ export const TRACKS = [
     rivals: 4,
     aiSkill: 0.91,
     unlockCost: 350,
-    purse: [520, 320, 200, 110, 70],
+    purse: [240, 170, 120, 90, 70, 55, 40, 35, 30, 20],
     points: [
       { x: 1060, y: 2546 }, { x: 2128, y: 2590 }, { x: 3196, y: 2572 }, { x: 3863, y: 2323 },
       { x: 3952, y: 1878 }, { x: 3596, y: 1611 }, { x: 3908, y: 1300 }, { x: 3730, y: 899 },
@@ -351,7 +351,7 @@ export const TRACKS = [
     rivals: 4,
     aiSkill: 0.94,
     unlockCost: 600,
-    purse: [680, 420, 260, 150, 90],
+    purse: [255, 180, 125, 90, 75, 55, 40, 35, 30, 25],
     points: [
       { x: 1002, y: 2630 }, { x: 2118, y: 2677 }, { x: 3234, y: 2630 }, { x: 3978, y: 2305 },
       { x: 3885, y: 1840 }, { x: 3327, y: 1700 }, { x: 3745, y: 1282 }, { x: 3420, y: 863 },
@@ -391,7 +391,7 @@ export const TRACKS = [
     rivals: 4,
     aiSkill: 0.97,
     unlockCost: 900,
-    purse: [860, 520, 340, 200, 120],
+    purse: [265, 185, 130, 95, 80, 60, 40, 35, 30, 25],
     points: [
       { x: 958, y: 2660 }, { x: 2110, y: 2708 }, { x: 3262, y: 2679 }, { x: 3982, y: 2372 },
       { x: 4126, y: 1796 }, { x: 3838, y: 1220 }, { x: 3262, y: 980 }, { x: 2878, y: 1364 },
@@ -428,7 +428,7 @@ export const TRACKS = [
     rivals: 5,
     aiSkill: 1.0,
     unlockCost: 1300,
-    purse: [1200, 750, 480, 280, 180, 120],
+    purse: [275, 195, 140, 100, 80, 60, 45, 40, 30, 25],
     points: [
       { x: 1074, y: 2580 }, { x: 2130, y: 2633 }, { x: 3186, y: 2598 }, { x: 3802, y: 2360 },
       { x: 4022, y: 1920 }, { x: 3890, y: 1480 }, { x: 4154, y: 1128 }, { x: 3934, y: 776 },
@@ -469,7 +469,7 @@ export const TRACKS = [
     aiSkill: 1.0,
     aiPace: 1.03,
     unlockCost: 1700,
-    purse: [1500, 1000, 700, 500, 380, 300, 240, 190, 150, 120],
+    purse: [295, 210, 150, 110, 90, 70, 45, 40, 35, 25],
     points: [
       { x: 1127, y: 2552 }, { x: 2124, y: 2579 }, { x: 3075, y: 2552 }, { x: 3627, y: 2352 }, { x: 3809, y: 2044 }, { x: 3573, y: 1845 }, { x: 3174, y: 1881 }, { x: 2993, y: 1664 }, { x: 3319, y: 1464 }, { x: 3736, y: 1428 }, { x: 3845, y: 1138 }, { x: 3573, y: 903 }, { x: 3029, y: 848 }, { x: 2667, y: 1120 }, { x: 2259, y: 867 }, { x: 1852, y: 1120 }, { x: 1444, y: 885 }, { x: 1000, y: 1102 }, { x: 837, y: 1573 }, { x: 1000, y: 2026 }, { x: 910, y: 2352 }
     ],
@@ -516,7 +516,7 @@ export const TRACKS = [
     aiSkill: 1.0,
     aiPace: 1.05,
     unlockCost: 2200,
-    purse: [1800, 1200, 840, 600, 460, 360, 290, 230, 180, 140],
+    purse: [310, 215, 155, 110, 90, 70, 50, 40, 35, 30],
     points: [
       { x: 1072, y: 2590 }, { x: 2019, y: 2609 }, { x: 2871, y: 2590 }, { x: 3249, y: 2400 }, { x: 3107, y: 2154 }, { x: 3439, y: 1984 }, { x: 3817, y: 2041 }, { x: 3969, y: 1757 }, { x: 3817, y: 1473 }, { x: 3439, y: 1511 }, { x: 3249, y: 1265 }, { x: 3533, y: 1037 }, { x: 3817, y: 905 }, { x: 3439, y: 753 }, { x: 2776, y: 810 }, { x: 2303, y: 1037 }, { x: 1829, y: 791 }, { x: 1261, y: 848 }, { x: 883, y: 1132 }, { x: 788, y: 1605 }, { x: 940, y: 2079 }, { x: 845, y: 2400 }
     ],
@@ -564,7 +564,7 @@ export const TRACKS = [
     aiSkill: 1.0,
     aiPace: 1.06,
     unlockCost: 2800,
-    purse: [2100, 1400, 980, 700, 540, 420, 340, 270, 210, 160],
+    purse: [320, 225, 160, 115, 95, 70, 50, 45, 35, 30],
     points: [
       { x: 1014, y: 2650 }, { x: 2103, y: 2670 }, { x: 3092, y: 2650 }, { x: 3686, y: 2472 }, { x: 3884, y: 2136 }, { x: 3548, y: 1957 }, { x: 3865, y: 1740 }, { x: 3548, y: 1522 }, { x: 3884, y: 1304 }, { x: 3686, y: 1007 }, { x: 3191, y: 868 }, { x: 2795, y: 1126 }, { x: 2399, y: 868 }, { x: 2004, y: 1126 }, { x: 1608, y: 888 }, { x: 1113, y: 809 }, { x: 776, y: 1106 }, { x: 915, y: 1502 }, { x: 697, y: 1898 }, { x: 855, y: 2294 }, { x: 776, y: 2512 }
     ],
@@ -610,7 +610,7 @@ export const TRACKS = [
     aiSkill: 1.0,
     aiPace: 1.08,
     unlockCost: 3500,
-    purse: [2600, 1750, 1200, 860, 660, 520, 420, 330, 260, 200],
+    purse: [340, 240, 170, 125, 100, 80, 55, 45, 40, 30],
     points: [
       { x: 1107, y: 2558 }, { x: 1948, y: 2594 }, { x: 2752, y: 2558 }, { x: 3199, y: 2380 }, { x: 3021, y: 2147 }, { x: 3378, y: 2004 }, { x: 3790, y: 2058 }, { x: 3933, y: 1772 }, { x: 3700, y: 1557 }, { x: 3325, y: 1611 }, { x: 3164, y: 1396 }, { x: 3468, y: 1199 }, { x: 3807, y: 1128 }, { x: 3736, y: 877 }, { x: 3289, y: 806 }, { x: 2931, y: 1038 }, { x: 2574, y: 824 }, { x: 2180, y: 1038 }, { x: 1822, y: 824 }, { x: 1411, y: 877 }, { x: 1054, y: 1074 }, { x: 1179, y: 1396 }, { x: 893, y: 1646 }, { x: 1107, y: 1932 }, { x: 875, y: 2201 }, { x: 928, y: 2433 }
     ],
@@ -648,6 +648,48 @@ export const TRACKS = [
     ]
   }
 ];
+
+// Single-race placement payouts are balanced (see TRACKS[].purse) so Championship
+// Cup bonus purses feel like a real reward.
+
+// Championship points awarded per race finish, 1st through 10th.
+export const POINTS_TABLE = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+
+// 3 Championship Cups. bonus = coins for 1st / 2nd / 3rd in the final Cup standings.
+export const CUPS = [
+  {
+    id: "backyard",
+    name: "Backyard Cup",
+    tier: "AMATEUR",
+    tracks: ["patio", "sandbox", "driveway"],
+    bonus: [750, 450, 250],
+  },
+  {
+    id: "neighborhood",
+    name: "Neighborhood Cup",
+    tier: "CLUB",
+    tracks: ["garage", "deck", "culdesac"],
+    bonus: [1400, 850, 450],
+  },
+  {
+    id: "pro_circuit",
+    name: "Pro Circuit Cup",
+    tier: "PRO / MASTER",
+    tracks: ["greenhouse", "poolside", "workshop", "hillside"],
+    bonus: [2800, 1650, 950],
+  },
+];
+
+export function getCupById(id) {
+  return CUPS.find((c) => c.id === id) || CUPS[0];
+}
+
+// Trophy tier for a finishing place: 1st gold, 2nd silver, 3rd bronze, else null.
+export function trophyForPlace(place) {
+  return place === 1 ? "gold" : place === 2 ? "silver" : place === 3 ? "bronze" : null;
+}
+
+export const TROPHY_RANK = { gold: 3, silver: 2, bronze: 1 };
 
 export function getCarById(id) {
   return CARS.find((c) => c.id === id) || CARS[0];
