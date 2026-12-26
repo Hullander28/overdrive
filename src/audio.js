@@ -112,6 +112,9 @@ class AudioEngine {
       if (!AC) return false;
       try {
         this.ctx = new AC();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this._suspendedByLifecycle ? 0 : 1;
+        this.masterGain.connect(this.ctx.destination);
         this._setupContinuous();
         this._setupMusicBus();
       } catch {
@@ -119,7 +122,8 @@ class AudioEngine {
         return false;
       }
     }
-    if (this.ctx.state === "suspended") {
+    // Never wake audio back up while the app is backgrounded / exited.
+    if (this.ctx.state !== "running" && !this._suspendedByLifecycle && !this._isBackgrounded()) {
       this.ctx.resume().catch(() => {});
     }
     return true;
@@ -177,7 +181,161 @@ class AudioEngine {
     this._annLog = [];
     this._welcomeDone = false;
     this._welcomeTimer = null;
+    // App lifecycle (background / exit / lock screen)
+    this.masterGain = null;
+    this._suspendedByLifecycle = false;
+    this._gestureResumeArmed = false;
+    this._lifecycleBound = false;
+    this._bindLifecycle();
     this._prefetchAll();
+  }
+
+  // Everything audible passes through masterGain so one node can silence the whole mix.
+  _out() {
+    return this.masterGain || this.ctx.destination;
+  }
+
+  _isBackgrounded() {
+    return typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
+  }
+
+  _isTouchDevice() {
+    try {
+      return ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+    } catch {
+      return false;
+    }
+  }
+
+  // Phone browsers / home-screen web apps often keep Web Audio running after the user
+  // switches apps, locks the phone, or backgrounds the tab. Silence + suspend explicitly.
+  _bindLifecycle() {
+    if (this._lifecycleBound || typeof window === "undefined" || typeof document === "undefined") return;
+    this._lifecycleBound = true;
+    const hide = () => this._suspendForLifecycle();
+    document.addEventListener("visibilitychange", () => {
+      if (this._isBackgrounded()) hide();
+      else this._resumeFromLifecycle();
+    });
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("beforeunload", hide);
+    window.addEventListener("freeze", hide);
+    // Android app-switcher / home transitions sometimes fire blur before visibilitychange.
+    window.addEventListener("blur", () => {
+      if (this._isBackgrounded() || this._isTouchDevice()) hide();
+    });
+    window.addEventListener("pageshow", () => {
+      if (!this._isBackgrounded()) this._resumeFromLifecycle();
+    });
+    window.addEventListener("focus", () => {
+      if (!this._isBackgrounded()) this._resumeFromLifecycle();
+    });
+  }
+
+  _zeroGain(param) {
+    if (!param || !this.ctx) return;
+    try {
+      param.cancelScheduledValues(this.ctx.currentTime);
+      param.setValueAtTime(0, this.ctx.currentTime);
+    } catch {}
+  }
+
+  _suspendForLifecycle() {
+    this._suspendedByLifecycle = true;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    // 1. Hard-zero every bus immediately (no fade tail).
+    if (this.masterGain) this._zeroGain(this.masterGain.gain);
+    if (this.musicGain) this._zeroGain(this.musicGain.gain);
+    if (this.announcerGain) this._zeroGain(this.announcerGain.gain);
+    if (this.motorGain) this._zeroGain(this.motorGain.gain);
+    if (this.driftGain) this._zeroGain(this.driftGain.gain);
+    // 2. Stop any announcer clip and mute the engine hum.
+    try { this._stopAnnouncer(); } catch {}
+    if (this._welcomeTimer) {
+      clearTimeout(this._welcomeTimer);
+      this._welcomeTimer = null;
+    }
+    // 3. Suspend the context (ignore promise rejections).
+    try {
+      if (ctx.state === "running" || ctx.state === "interrupted") {
+        const pr = ctx.suspend();
+        if (pr && typeof pr.catch === "function") pr.catch(() => {});
+      }
+    } catch {}
+  }
+
+  _restoreLifecycleGains() {
+    if (!this.ctx || this._suspendedByLifecycle) return;
+    const t = this.ctx.currentTime;
+    if (this.masterGain) {
+      try {
+        this.masterGain.gain.cancelScheduledValues(t);
+        this.masterGain.gain.setTargetAtTime(1, t, 0.03);
+      } catch {}
+    }
+    if (this.announcerGain) {
+      try {
+        this.announcerGain.gain.cancelScheduledValues(t);
+        this.announcerGain.gain.setValueAtTime(0.92, t);
+      } catch {}
+    }
+    // Music respects musicEnabled / paused ducking / announcer ducking.
+    this._applyMusicGain(0.15);
+    // Engine hum is re-driven by the game loop via updateEngine().
+  }
+
+  _armGestureResume() {
+    if (this._gestureResumeArmed || typeof window === "undefined") return;
+    this._gestureResumeArmed = true;
+    const onGesture = () => {
+      window.removeEventListener("pointerdown", onGesture, true);
+      window.removeEventListener("touchstart", onGesture, true);
+      window.removeEventListener("keydown", onGesture, true);
+      this._gestureResumeArmed = false;
+      if (this._suspendedByLifecycle || this._isBackgrounded() || !this.ctx) return;
+      if (this.ctx.state !== "running") {
+        try {
+          this.ctx.resume().then(() => this._restoreLifecycleGains()).catch(() => {});
+        } catch {}
+      } else {
+        this._restoreLifecycleGains();
+      }
+    };
+    window.addEventListener("pointerdown", onGesture, true);
+    window.addEventListener("touchstart", onGesture, true);
+    window.addEventListener("keydown", onGesture, true);
+  }
+
+  _resumeFromLifecycle() {
+    if (!this._suspendedByLifecycle) return;
+    if (this._isBackgrounded()) return;
+    this._suspendedByLifecycle = false;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this._restoreLifecycleGains();
+    try {
+      if (ctx.state !== "running") {
+        const pr = ctx.resume();
+        if (pr && typeof pr.then === "function") {
+          pr.then(() => this._restoreLifecycleGains()).catch(() => {});
+        }
+      }
+    } catch {}
+    // iOS Safari may require a fresh user gesture after an app switch.
+    this._armGestureResume();
+  }
+
+  getLifecycleDebug() {
+    return {
+      suspendedByLifecycle: this._suspendedByLifecycle,
+      ctxState: this.ctx ? this.ctx.state : "none",
+      masterGain: this.masterGain ? Number(this.masterGain.gain.value.toFixed(4)) : null,
+      musicGain: this.musicGain ? Number(this.musicGain.gain.value.toFixed(4)) : null,
+      announcerGain: this.announcerGain ? Number(this.announcerGain.gain.value.toFixed(4)) : null,
+      motorGain: this.motorGain ? Number(this.motorGain.gain.value.toFixed(4)) : null,
+      hidden: this._isBackgrounded(),
+    };
   }
 
   _prefetchAll() {
@@ -249,7 +407,7 @@ class AudioEngine {
     const first = !this.musicUnlocked;
     this.musicUnlocked = true;
     this.ensureContext();
-    if (this.ctx && this.ctx.state !== "running") {
+    if (this.ctx && this.ctx.state !== "running" && !this._suspendedByLifecycle && !this._isBackgrounded()) {
       try { this.ctx.resume().then(() => this._syncMusic()).catch(() => {}); } catch {}
     }
     this._decodeAnnouncerAll();
@@ -306,6 +464,10 @@ class AudioEngine {
 
   _applyMusicGain(tc = 0.18) {
     if (!this.musicGain || !this.ctx) return;
+    if (this._suspendedByLifecycle) {
+      this._zeroGain(this.musicGain.gain);
+      return;
+    }
     this.musicGain.gain.setTargetAtTime(this._musicTargetGain(), this.ctx.currentTime, tc);
   }
 
@@ -321,11 +483,11 @@ class AudioEngine {
     comp.attack.value = 0.004;
     comp.release.value = 0.18;
     this.musicGain.connect(comp);
-    comp.connect(ctx.destination);
+    comp.connect(this._out());
     // Announcer bus: crisp and clear over the mix.
     this.announcerGain = ctx.createGain();
     this.announcerGain.gain.value = 0.92;
-    this.announcerGain.connect(ctx.destination);
+    this.announcerGain.connect(this._out());
     // Shared vibrato LFO for the fallback synth race lead
     this._vibLfo = ctx.createOscillator();
     this._vibLfo.frequency.value = 5.6;
@@ -503,6 +665,7 @@ class AudioEngine {
   playAnnouncer(key, opts = {}) {
     if (!ANNOUNCER_FILES[key]) return false;
     if (!this.announcerEnabled || !this.musicUnlocked) return false;
+    if (this._suspendedByLifecycle || this._isBackgrounded()) return false;
     if (!this.ensureContext()) return false;
     const high = ANNOUNCER_HIGH.has(key);
     const priority = opts.priority ?? (high ? 3 : 1);
@@ -856,7 +1019,7 @@ class AudioEngine {
     this.motorGain.gain.value = 0;
     this.motorOsc.connect(mFilter);
     mFilter.connect(this.motorGain);
-    this.motorGain.connect(ctx.destination);
+    this.motorGain.connect(this._out());
     this.motorOsc.start();
 
     // Tire drift screech
@@ -871,13 +1034,18 @@ class AudioEngine {
     this.driftGain.gain.value = 0;
     driftSrc.connect(dFilter);
     dFilter.connect(this.driftGain);
-    this.driftGain.connect(ctx.destination);
+    this.driftGain.connect(this._out());
     driftSrc.start();
   }
 
   updateEngine(speedRatio, drifting, nitroActive, active) {
     if (!this.ctx || !this.motorGain) return;
     const t = this.ctx.currentTime;
+    if (this._suspendedByLifecycle) {
+      this._zeroGain(this.motorGain.gain);
+      this._zeroGain(this.driftGain.gain);
+      return;
+    }
     if (this.muted || !active) {
       this.motorGain.gain.setTargetAtTime(0, t, 0.06);
       this.driftGain.gain.setTargetAtTime(0, t, 0.05);
@@ -903,7 +1071,7 @@ class AudioEngine {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this._out());
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -922,7 +1090,7 @@ class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this._out());
     src.start(t);
     src.stop(t + dur);
   }

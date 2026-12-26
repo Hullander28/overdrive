@@ -220,6 +220,9 @@ export function rollRandomWeapon() {
 export const WORLD_W = 4700;
 export const WORLD_H = 3200;
 
+// Global AI difficulty scale (~+15% pace across all 10 tracks; see _readAIControls in game.js).
+export const AI_DIFFICULTY = 1.15;
+
 export const TRACKS = [
   {
     id: "patio",

@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226c";
-import { Renderer3D } from "./renderer3d.js?v=20261226c";
-import { audio } from "./audio.js?v=20261226c";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226d";
+import { Renderer3D } from "./renderer3d.js?v=20261226d";
+import { audio } from "./audio.js?v=20261226d";
 
 const SPLINE_SAMPLES = 560;
 
@@ -714,14 +714,17 @@ export class OverdriveGame {
     let steer = Math.max(-1, Math.min(1, diff * 2.2));
     const sharpTurn = Math.abs(diff) > 0.42;
     const drift = sharpTurn && speed > 210;
-    const nitro = !sharpTurn && bend < 0.25 && car.nitro > 55 && Math.random() < (pro ? 0.06 : 0.04);
+    // Nitro: used more proactively on straights (lower charge threshold, higher chance per tick).
+    const nitro = !sharpTurn && bend < 0.3 && car.nitro > 42 && Math.random() < (pro ? 0.11 : 0.085);
 
     // Corner speed management: lift / brake for tight bends so AI doesn't plow into hairpin walls
     let brake = 0;
     let cornerGas = 1;
-    if (bend > 0.55 && speed > 250) {
-      cornerGas = Math.max(0.45, 1 - (bend - 0.55) * 0.9);
-      if (bend > 1.0 && speed > 330) brake = 0.55;
+    // Corner speed retention raised ~15%: lift later, lift less, and brake later/softer,
+    // while still braking for true hairpins so AI stays on the road.
+    if (bend > 0.55 && speed > 285) {
+      cornerGas = Math.max(0.56, 1 - (bend - 0.55) * 0.72);
+      if (bend > 1.0 && speed > 375) brake = 0.45;
     }
 
     // Stuck recovery: reverse briefly and steer back toward the racing line
@@ -761,26 +764,37 @@ export class OverdriveGame {
       return { gas: 0, brake: 1, steer: Math.max(-1, Math.min(1, -toCenter * 2)), drift: false, nitro: false };
     }
 
-    // Pace: Pro/Master tracks push harder (aiPace), gentle rubber-banding relative to player
-    let skill = this.trackDef.aiSkill * (this.trackDef.aiPace || 1);
+    // Pace: Pro/Master tracks push harder (aiPace), gentle rubber-banding relative to player.
+    // Difficulty raised ~15%: higher base pace, less leader slowdown when ahead of the player,
+    // and chasing AI push harder to keep pressure on.
+    let skill = this.trackDef.aiSkill * (this.trackDef.aiPace || 1) * AI_DIFFICULTY;
     if (this.player && !this.player.finished && this.mode === "racing") {
       const gap = car.progress - this.player.progress;
-      if (gap > 0.35) skill *= pro ? 0.95 : 0.90;
-      else if (gap < -0.35) skill *= 1.07;
+      if (gap > 0.35) skill *= pro ? 0.98 : 0.96;
+      else if (gap < -0.35) skill *= 1.12;
     }
     skill *= cornerGas;
 
     // Opportunistic AI weapon firing
     car.aiFireCooldown -= dt;
     if (car.weapon && car.aiFireCooldown <= 0 && this.mode === "racing") {
-      const hasRivalNear = this.cars.some((o) => o !== car && Math.hypot(o.x - car.x, o.y - car.y) < 320);
+      // More decisive: fire sooner, and prefer moments when a rival is lined up ahead/behind or close.
+      const hasRivalNear = this.cars.some((o) => {
+        if (o === car) return false;
+        const dx = o.x - car.x, dy = o.y - car.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= 380 || d <= 1) return false;
+        if (d < 150) return true;
+        const rel = Math.abs(wrapAngle(Math.atan2(dy, dx) - car.angle));
+        return rel < 0.6 || Math.PI - rel < 0.7 || d < 320;
+      });
       if (hasRivalNear) {
         this._fireWeapon(car);
-        car.aiFireCooldown = 2.2 + Math.random() * 2.4;
+        car.aiFireCooldown = 1.4 + Math.random() * 1.6;
       }
     }
 
-    return { gas: Math.min(pro ? 1.12 : 1.05, skill), brake, steer, drift, nitro };
+    return { gas: Math.min(pro ? 1.30 : 1.22, skill), brake, steer, drift, nitro };
   }
 
   firePlayerWeapon() {

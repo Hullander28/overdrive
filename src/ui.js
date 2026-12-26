@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226c";
-import { renderCarPreview } from "./cars.js?v=20261226c";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226c";
-import { audio } from "./audio.js?v=20261226c";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226d";
+import { renderCarPreview } from "./cars.js?v=20261226d";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226d";
+import { audio } from "./audio.js?v=20261226d";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -414,6 +414,30 @@ function launchRace(trackId) {
   syncAudioAndTouch();
   game.startRace(trackId, save.selectedCar, save.upgrades);
 }
+
+// Backgrounding / exiting the app mid-race: open the Pause screen so the player
+// doesn't crash into a wall while away. Audio silencing is handled in audio.js.
+function pauseForBackground() {
+  if (game.mode === "racing" || game.mode === "countdown") {
+    if (game.mode === "countdown") {
+      game.mode = "racing";
+      game.countdownTimer = 0;
+      if (els.hudCountdown) els.hudCountdown.classList.add("hidden");
+    }
+    game.pause();
+    syncAudioAndTouch();
+    els.screenPause.classList.remove("hidden");
+    // Drop any held touch inputs so the car doesn't keep steering on return.
+    try { game.setTouchStick(0, 0, false); } catch {}
+    for (const k of Object.keys(game.touchInput || {})) game.touchInput[k] = false;
+    if (game.keys && typeof game.keys.clear === "function") game.keys.clear();
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || document.visibilityState === "hidden") pauseForBackground();
+});
+window.addEventListener("pagehide", pauseForBackground);
+window.addEventListener("freeze", pauseForBackground);
 
 function togglePause() {
   if (game.mode === "racing") {

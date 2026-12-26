@@ -1,7 +1,7 @@
 // Overdrive 3D — Sculpted Miniature RC Combat Vehicles & Sunlit Garage Turntable
-import * as THREE from "../lib/three.module.min.js?v=20261226c";
-import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226c";
-import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226c";
+import * as THREE from "../lib/three.module.min.js?v=20261226d";
+import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226d";
+import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226d";
 
 // Shared geometries for low draw calls & smooth mobile/desktop FPS
 const sharedGeo = {
