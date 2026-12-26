@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261225f";
-import { renderCarPreview } from "./cars.js?v=20261225f";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261225f";
-import { audio } from "./audio.js?v=20261225f";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226a";
+import { renderCarPreview } from "./cars.js?v=20261226a";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226a";
+import { audio } from "./audio.js?v=20261226a";
 
 const SAVE_KEY = "overdrive_save_v1";
 

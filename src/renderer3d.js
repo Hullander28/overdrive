@@ -1,5 +1,5 @@
 // Overdrive 3D — Sunlit Miniature RC Diorama WebGL Renderer (Three.js)
-import * as THREE from "../lib/three.module.min.js?v=20261225f";
+import * as THREE from "../lib/three.module.min.js?v=20261226a";
 import {
   getGrassTexture,
   getPatioConcreteTexture,
@@ -10,10 +10,10 @@ import {
   getPlywoodTexture,
   getHazardStripeTexture,
   getCheckeredChalkTexture,
-} from "./textures3d.js?v=20261225f";
-import { createRCCarMesh } from "./cars3d.js?v=20261225f";
+} from "./textures3d.js?v=20261226a";
+import { createRCCarMesh } from "./cars3d.js?v=20261226a";
 
-import { WORLD_W, WORLD_H } from "./data.js?v=20261225f";
+import { WORLD_W, WORLD_H } from "./data.js?v=20261226a";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -683,11 +683,13 @@ export class Renderer3D {
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 80;
     this.sunLight.shadow.camera.far = 1750;
-    const d = 560;
+    // Widened from 560 so the pulled-back view (incl. nitro FOV 43 on wide phone landscape) stays inside the shadow frustum
+    const d = 1100;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
     this.sunLight.shadow.bias = -0.0005;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -1126,8 +1128,9 @@ export class Renderer3D {
 
     // Slightly wider pull-back on narrow mobile landscape so player sees turns clearly
     const isShortPhone = window.innerHeight < 460;
-    const camDistY = isShortPhone ? 310 : 325;
-    const camDistZ = isShortPhone ? 330 : 350;
+    // Pulled back ~24% (same 3/4 pitch) so more track and upcoming corners are visible, esp. phone landscape
+    const camDistY = isShortPhone ? 384 : 403;
+    const camDistZ = isShortPhone ? 409 : 434;
 
     // Centered laterally (no X skew) so left/right steering reads true on screen; look-ahead comes from game.cam velocity lead.
     this.camera.position.set(targetX + shakeX, camDistY, targetZ + camDistZ + shakeZ);
