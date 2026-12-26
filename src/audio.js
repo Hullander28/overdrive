@@ -117,6 +117,7 @@ class AudioEngine {
         this.masterGain.connect(this.ctx.destination);
         this._setupContinuous();
         this._setupMusicBus();
+        this._bindContextState();
       } catch {
         this.ctx = null;
         return false;
@@ -127,6 +128,28 @@ class AudioEngine {
       this.ctx.resume().catch(() => {});
     }
     return true;
+  }
+
+  // iOS sets state "interrupted" after calls, Siri, alarms or app switches.
+  // When the context leaves "interrupted" while we're in the foreground, bring it back.
+  _bindContextState() {
+    const ctx = this.ctx;
+    if (!ctx || typeof ctx.addEventListener !== "function" || this._stateBound) return;
+    this._stateBound = true;
+    ctx.addEventListener("statechange", () => {
+      if (!this.ctx || this._suspendedByLifecycle || this._isBackgrounded()) return;
+      if (this.ctx.state === "interrupted" || this.ctx.state === "suspended") {
+        try {
+          const pr = this.ctx.resume();
+          if (pr && typeof pr.then === "function") {
+            pr.then(() => { this._restoreLifecycleGains(); this._syncMusic(); }).catch(() => {});
+          }
+        } catch {}
+        this._armGestureResume();
+      } else if (this.ctx.state === "running") {
+        this._restoreLifecycleGains();
+      }
+    });
   }
 
   ensure() {
@@ -291,6 +314,7 @@ class AudioEngine {
     const onGesture = () => {
       window.removeEventListener("pointerdown", onGesture, true);
       window.removeEventListener("touchstart", onGesture, true);
+      window.removeEventListener("touchend", onGesture, true);
       window.removeEventListener("keydown", onGesture, true);
       this._gestureResumeArmed = false;
       if (this._suspendedByLifecycle || this._isBackgrounded() || !this.ctx) return;
@@ -304,6 +328,7 @@ class AudioEngine {
     };
     window.addEventListener("pointerdown", onGesture, true);
     window.addEventListener("touchstart", onGesture, true);
+    window.addEventListener("touchend", onGesture, true);
     window.addEventListener("keydown", onGesture, true);
   }
 
@@ -445,6 +470,8 @@ class AudioEngine {
     this.musicPaused = paused;
     this.musicFinalLap = finalLap;
     if (t === "race") this._welcomeDone = true; // never welcome mid-race
+    // Recover music if iOS left the context interrupted/suspended while foregrounded.
+    if (this.musicUnlocked && !this._suspendedByLifecycle && !this._isBackgrounded()) this.ensureContext();
     this._syncMusic();
   }
 

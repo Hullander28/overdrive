@@ -1,8 +1,8 @@
 // Overdrive 3D — Sculpted Miniature RC Combat Vehicles & Sunlit Garage Turntable
-import * as THREE from "../lib/three.module.min.js?v=20261226f";
-import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226f";
-import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226f";
-import { prepareCustomization, applyCarCustomization } from "./custom3d.js?v=20261226f";
+import * as THREE from "../lib/three.module.min.js?v=20261226g";
+import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226g";
+import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226g";
+import { prepareCustomization, applyCarCustomization } from "./custom3d.js?v=20261226g";
 
 export { applyCarCustomization };
 
@@ -36,6 +36,27 @@ function addPart(parent, geo, mat, pos, scale, rot = null, cast = true, receive 
 }
 
 const wheelMergedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.32 });
+
+const sharedCarGeometries = new Set(Object.values(sharedGeo));
+
+/**
+ * Dispose per-car geometries and materials of a removed RC car mesh.
+ * Shared geometries, cached materials (matCache, wheelMergedMat) and cached textures are kept.
+ */
+export function disposeCarMesh(root) {
+  if (!root) return;
+  const sharedMats = new Set(matCache.values());
+  sharedMats.add(wheelMergedMat);
+  const geos = new Set();
+  const mats = new Set();
+  root.traverse((o) => {
+    if (o.geometry && !sharedCarGeometries.has(o.geometry)) geos.add(o.geometry);
+    const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of list) if (!sharedMats.has(m)) mats.add(m);
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
 
 // Sculpted knobby RC rubber wheel with tread lugs & rim accent
 function createKnobbyWheel(radius, width, rimColor, knobby = true) {
@@ -599,10 +620,19 @@ let garageCamera = null;
 let garageTurntable = null;
 let garageCarMesh = null;
 let garageCurrentCarId = null;
+let garageContextLost = false;
 
 function initGarage3D(canvas) {
   if (garageRenderer && garageRenderer.domElement === canvas) return;
   garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  garageContextLost = false;
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    garageContextLost = true;
+  }, false);
+  canvas.addEventListener("webglcontextrestored", () => {
+    garageContextLost = false;
+  }, false);
   garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   garageRenderer.setSize(canvas.width, canvas.height, false);
   garageRenderer.shadowMap.enabled = true;
@@ -656,7 +686,11 @@ function initGarage3D(canvas) {
 export function renderCarPreview3D(canvas, carDef, timeSec = 0, custom = null) {
   initGarage3D(canvas);
   if (garageCurrentCarId !== carDef.id) {
-    if (garageCarMesh) garageTurntable.remove(garageCarMesh);
+    if (garageCarMesh) {
+      garageTurntable.remove(garageCarMesh);
+      disposeCarMesh(garageCarMesh);
+      garageCarMesh = null;
+    }
     garageCarMesh = createRCCarMesh(carDef);
     garageTurntable.add(garageCarMesh);
     garageCurrentCarId = carDef.id;
@@ -666,6 +700,7 @@ export function renderCarPreview3D(canvas, carDef, timeSec = 0, custom = null) {
   if (garageCarMesh?.userData?.antennaGroup) {
     garageCarMesh.userData.antennaGroup.rotation.z = Math.sin(timeSec * 3.5) * 0.08;
   }
+  if (garageContextLost) return;
   garageRenderer.render(garageScene, garageCamera);
 }
 

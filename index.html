@@ -9,9 +9,15 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css?v=20261226f" />
+  <link rel="stylesheet" href="./style.css?v=20261226g" />
 </head>
 <body>
+  <div id="rotate-overlay" role="dialog" aria-label="Rotate to landscape">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <h2>Rotate to Landscape to Race</h2>
+    <p>Overdrive is played sideways. Turn your phone to continue.</p>
+  </div>
+
   <div id="app">
     <canvas id="game-canvas"></canvas>
 
@@ -297,6 +303,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js?v=20261226f"></script>
+  <script type="module" src="./src/ui.js?v=20261226g"></script>
 </body>
 </html>

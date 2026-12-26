@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261226f";
-import { Renderer3D } from "./renderer3d.js?v=20261226f";
-import { audio } from "./audio.js?v=20261226f";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261226g";
+import { Renderer3D } from "./renderer3d.js?v=20261226g";
+import { audio } from "./audio.js?v=20261226g";
 
 const SPLINE_SAMPLES = 560;
 
@@ -92,6 +92,8 @@ export class OverdriveGame {
     this.cb = callbacks;
 
     this.mode = "attract"; // attract | countdown | racing | paused | finished
+    this._goHideTimer = null;
+    this.pausedFromCountdown = false;
     this.trackDef = TRACKS[0];
     this.geo = null;
     this.bgCanvas = null;
@@ -249,7 +251,8 @@ export class OverdriveGame {
   }
 
   pause() {
-    if (this.mode === "racing") {
+    if (this.mode === "racing" || this.mode === "countdown") {
+      this.pausedFromCountdown = this.mode === "countdown";
       this.mode = "paused";
       audio.updateEngine(0, false, false, false);
     }
@@ -257,12 +260,23 @@ export class OverdriveGame {
 
   resume() {
     if (this.mode === "paused") {
-      this.mode = "racing";
+      // Backgrounded during the countdown: continue the countdown instead of skipping it.
+      this.mode = this.pausedFromCountdown ? "countdown" : "racing";
+      this.pausedFromCountdown = false;
       this._lastTs = performance.now();
     }
   }
 
+  _clearGoHideTimer() {
+    if (this._goHideTimer) {
+      clearTimeout(this._goHideTimer);
+      this._goHideTimer = null;
+    }
+  }
+
   _setupRace(trackDef, playerCarDef, allUpgrades, isAttract) {
+    this._clearGoHideTimer();
+    this.pausedFromCountdown = false;
     this.trackDef = trackDef;
     this.geo = buildTrackGeometry(trackDef);
     // 3D track built after crates are spawned below
@@ -363,6 +377,7 @@ export class OverdriveGame {
         weaponCharges: 0,
         ramTimer: 0,
         stunTimer: 0,
+        oilImmuneTimer: 0, // brief immunity after a static oil-slick spin-out so cars can drive out
         spinDir: 1,
         rampCooldown: 0,
         aiLane: laneSpread[(i - 1 + laneSpread.length) % laneSpread.length] * Math.max(20, halfRoad - 34),
@@ -971,7 +986,11 @@ export class OverdriveGame {
         this.cb.onCountdown("GO!");
         audio.playCountdown(true);
         audio.playAnnouncer("count_go", { priority: 3 });
-        setTimeout(() => this.cb.onCountdown(null), 650);
+        this._clearGoHideTimer();
+        this._goHideTimer = setTimeout(() => {
+          this._goHideTimer = null;
+          this.cb.onCountdown(null);
+        }, 650);
       }
       this._updateCamera(dt);
       return;
@@ -1075,7 +1094,7 @@ export class OverdriveGame {
           vx: (Math.random() - 0.5) * 24,
           vy: (Math.random() - 0.5) * 24,
           r: 4 + Math.random() * 3,
-          color: "rgba(248,250,252,0.75)",
+          color: "#f8fafc",
           life: 0.3,
           maxLife: 0.3,
         });
@@ -1227,6 +1246,7 @@ export class OverdriveGame {
       : this._readAIControls(car);
 
     if (car.ramTimer > 0) car.ramTimer = Math.max(0, car.ramTimer - dt);
+    if (car.oilImmuneTimer > 0) car.oilImmuneTimer = Math.max(0, car.oilImmuneTimer - dt);
     if (car.rampCooldown > 0) car.rampCooldown = Math.max(0, car.rampCooldown - dt);
 
     const isStunned = car.stunTimer > 0;
@@ -1421,8 +1441,11 @@ export class OverdriveGame {
             car.vx *= 1 - 0.035 * resist;
             car.vy *= 1 - 0.035 * resist;
             if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#a8a29e", 1, 70);
-          } else if (h.type === "oil" && car.stunTimer <= 0) {
+          } else if (h.type === "oil" && car.stunTimer <= 0 && !(car.oilImmuneTimer > 0)) {
             car.stunTimer = 0.85 * tireTrac;
+            // Spin lasts ~0.85s; immunity covers the spin plus ~1.8s afterwards so a car
+            // that stops inside the slick can accelerate out instead of re-spinning forever.
+            car.oilImmuneTimer = 0.85 * tireTrac + 1.8;
             if (car.isPlayer && this.mode === "racing") audio.playAnnouncer("wipeout", { priority: 1, cooldownMs: 4500 });
             car.spinDir = Math.random() > 0.5 ? 1 : -1;
             car.vx *= 1 - 0.42 * tireTrac;
@@ -1451,16 +1474,48 @@ export class OverdriveGame {
 
     // Nearest spline point + forgiving slide-along barrier collision + checkpoint tracking
     const samples = this.geo.samples;
-    let bestIdx = car.nearestIdx;
+    const prevIdx = car.nearestIdx;
+    let bestIdx = prevIdx;
     let bestD2 = Infinity;
     // Local search window around previous index (fast & prevents cross-track jumps)
     for (let offset = -24; offset <= 24; offset++) {
-      const idx = (car.nearestIdx + offset + SPLINE_SAMPLES) % SPLINE_SAMPLES;
+      const idx = (prevIdx + offset + SPLINE_SAMPLES) % SPLINE_SAMPLES;
       const s = samples[idx];
       const dx = car.x - s.x;
       const dy = car.y - s.y;
       const d2 = dx * dx + dy * dy;
       if (d2 < bestD2) { bestD2 = d2; bestIdx = idx; }
+    }
+    // Hairpins whose legs overlap (Poolside Chicane) can pull the local nearest point onto the
+    // opposite leg. If the local match is far from the center line or jumped several samples,
+    // re-scan the whole spline, preferring samples continuous with the previous index.
+    const localJump = Math.abs(((bestIdx - prevIdx + SPLINE_SAMPLES + SPLINE_SAMPLES / 2) % SPLINE_SAMPLES) - SPLINE_SAMPLES / 2);
+    const halfRoadW = this.trackDef.roadWidth * 0.5;
+    if (bestD2 > (halfRoadW * 0.5) * (halfRoadW * 0.5) || localJump > 3) {
+      let contIdx = bestIdx;
+      let contD2 = Infinity;
+      let globIdx = bestIdx;
+      let globD2 = Infinity;
+      for (let idx = 0; idx < SPLINE_SAMPLES; idx++) {
+        const s = samples[idx];
+        const dx = car.x - s.x;
+        const dy = car.y - s.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < globD2) { globD2 = d2; globIdx = idx; }
+        const dj = Math.abs(((idx - prevIdx + SPLINE_SAMPLES + SPLINE_SAMPLES / 2) % SPLINE_SAMPLES) - SPLINE_SAMPLES / 2);
+        if (dj <= 3 && d2 < contD2) { contD2 = d2; contIdx = idx; }
+      }
+      const globJump = Math.abs(((globIdx - prevIdx + SPLINE_SAMPLES + SPLINE_SAMPLES / 2) % SPLINE_SAMPLES) - SPLINE_SAMPLES / 2);
+      // Accept a big jump only if that sample is clearly closer than the continuous candidate.
+      // The continuous candidate is always within the road corridor (walls clamp the car),
+      // so a far-away index is only trusted when the continuous match is off the road entirely.
+      if (globJump > 3 && contD2 > halfRoadW * halfRoadW && globD2 < contD2 * 0.36) {
+        bestIdx = globIdx;
+        bestD2 = globD2;
+      } else {
+        bestIdx = contIdx;
+        bestD2 = contD2;
+      }
     }
     car.nearestIdx = bestIdx;
     const ns = samples[bestIdx];

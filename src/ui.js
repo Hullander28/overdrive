@@ -1,10 +1,10 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226f";
-import { renderCarPreview } from "./cars.js?v=20261226f";
-import { getGaragePreviewDebug } from "./cars3d.js?v=20261226f";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226f";
-import { audio } from "./audio.js?v=20261226f";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226g";
+import { renderCarPreview } from "./cars.js?v=20261226g";
+import { getGaragePreviewDebug } from "./cars3d.js?v=20261226g";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226g";
+import { audio } from "./audio.js?v=20261226g";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -28,11 +28,45 @@ function defaultSave() {
   };
 }
 
+function isPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+// Merge a stored save over defaults, rejecting fields of the wrong type so a
+// corrupted / hand-edited save can never crash boot, menus, or results.
+function sanitizeSave(parsed) {
+  const out = defaultSave();
+  if (!isPlainObject(parsed)) return out;
+  const merged = { ...out, ...parsed };
+  const stringArray = (v, fallback) =>
+    Array.isArray(v) ? v.filter((x) => typeof x === "string") : [...fallback];
+  merged.unlockedTracks = stringArray(parsed.unlockedTracks ?? out.unlockedTracks, out.unlockedTracks);
+  merged.unlockedCars = stringArray(parsed.unlockedCars ?? out.unlockedCars, out.unlockedCars);
+  merged.unlockedPaints = stringArray(parsed.unlockedPaints ?? out.unlockedPaints, out.unlockedPaints);
+  merged.unlockedLiveries = stringArray(parsed.unlockedLiveries ?? out.unlockedLiveries, out.unlockedLiveries);
+  if (!merged.unlockedTracks.includes("patio")) merged.unlockedTracks.unshift("patio");
+  if (!merged.unlockedCars.includes("stinger")) merged.unlockedCars.unshift("stinger");
+  for (const k of ["bestFinishes", "trackTrophies", "cupTrophies", "upgrades", "carPaint", "carLivery", "carCustom"]) {
+    if (k in merged || k === "carCustom") {
+      if (k === "carCustom" && !(k in parsed)) continue;
+      merged[k] = isPlainObject(parsed[k]) ? { ...parsed[k] } : (isPlainObject(out[k]) ? { ...out[k] } : {});
+    }
+  }
+  const cashNum = Number(parsed.cash);
+  merged.cash = Number.isFinite(cashNum) ? Math.max(0, Math.floor(cashNum)) : out.cash;
+  if (typeof merged.selectedCar !== "string" || !merged.unlockedCars.includes(merged.selectedCar)) merged.selectedCar = "stinger";
+  for (const k of ["soundMuted", "autoGas"]) {
+    if (typeof merged[k] !== "boolean") merged[k] = out[k];
+  }
+  if (!["auto", "on", "off"].includes(merged.touchControls)) merged.touchControls = out.touchControls;
+  return merged;
+}
+
 function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
-    return { ...defaultSave(), ...JSON.parse(raw) };
+    return sanitizeSave(JSON.parse(raw));
   } catch {
     return defaultSave();
   }
@@ -450,6 +484,19 @@ function renderGarage() {
     `;
     document.getElementById("btn-garage-race").addEventListener("click", () => {
       audio.playClick();
+      if (cupState && !cupState.final) {
+        if (garageReturnTo === "cupResults" && lastCupResultsRender) {
+          // Opened from Cup results: go back to the Cup standings, keeping the Cup alive.
+          garageReturnTo = null;
+          hideAllScreens();
+          els.screenResults.classList.remove("hidden");
+          return;
+        }
+        // Opened from Pause during a Cup race: restart the current Cup race.
+        garageReturnTo = null;
+        launchCupRace();
+        return;
+      }
       launchRace(currentTrackId);
     });
   }
@@ -701,11 +748,7 @@ function updateHudCupBadge() {
 // doesn't crash into a wall while away. Audio silencing is handled in audio.js.
 function pauseForBackground() {
   if (game.mode === "racing" || game.mode === "countdown") {
-    if (game.mode === "countdown") {
-      game.mode = "racing";
-      game.countdownTimer = 0;
-      if (els.hudCountdown) els.hudCountdown.classList.add("hidden");
-    }
+    // Keep the countdown state: resume() returns to "countdown" so 3 / 2 / 1 / GO still plays.
     game.pause();
     syncAudioAndTouch();
     els.screenPause.classList.remove("hidden");
@@ -713,6 +756,9 @@ function pauseForBackground() {
     try { game.setTouchStick(0, 0, false); } catch {}
     for (const k of Object.keys(game.touchInput || {})) game.touchInput[k] = false;
     if (game.keys && typeof game.keys.clear === "function") game.keys.clear();
+    // Dropped touches never deliver pointerup; reset the stick so later touches aren't ignored.
+    try { window.__joystickReset?.(); } catch {}
+    try { window.__actionButtonsReset?.(); } catch {}
   }
 }
 document.addEventListener("visibilitychange", () => {
@@ -720,9 +766,62 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", pauseForBackground);
 window.addEventListener("freeze", pauseForBackground);
+// Touch devices: a notification shade / system overlay fires blur without hiding the page.
+// audio.js mutes on that blur, so pause the race too (desktop window blur is ignored).
+window.addEventListener("blur", () => {
+  if (isTouchDevice()) pauseForBackground();
+});
+
+// Android hardware Back (called by the native wrapper) + browser history Back.
+// Returns true when the press was handled in-game, false when the app may exit/minimize.
+function visible(el) { return !!el && !el.classList.contains("hidden"); }
+window.__overdriveBack = () => {
+  if (visible(els.screenPause)) {
+    togglePause();
+    return true;
+  }
+  if (!els.hud.classList.contains("hidden") && (game.mode === "racing" || game.mode === "countdown" || game.mode === "paused")) {
+    if (game.mode !== "paused") togglePause();
+    else els.screenPause.classList.remove("hidden");
+    return true;
+  }
+  if (visible(els.screenGarage)) {
+    document.getElementById("btn-garage-back").click();
+    return true;
+  }
+  if (visible(els.screenTrophies)) {
+    document.getElementById("btn-trophies-back").click();
+    return true;
+  }
+  if (visible(els.screenResults)) {
+    if (cupState && !els.btnResultsQuitCup.classList.contains("hidden")) els.btnResultsQuitCup.click();
+    else showTrackSelect();
+    return true;
+  }
+  if (visible(els.screenTracks) || visible(els.screenTournaments)) {
+    showTitle();
+    return true;
+  }
+  return false; // title screen
+};
+(() => {
+  try {
+    history.replaceState({ overdrive: true, depth: 0 }, "");
+    history.pushState({ overdrive: true, depth: 1 }, "");
+  } catch {}
+  window.addEventListener("popstate", () => {
+    let handled = false;
+    try { handled = window.__overdriveBack(); } catch {}
+    if (handled) {
+      try { history.pushState({ overdrive: true, depth: 1 }, ""); } catch {}
+    }
+    // Title screen: nothing to handle; the history entry is already popped so the next
+    // Back leaves the page (native Android wrappers minimize/exit when __overdriveBack() is false).
+  });
+})();
 
 function togglePause() {
-  if (game.mode === "racing") {
+  if (game.mode === "racing" || game.mode === "countdown") {
     game.pause();
     syncAudioAndTouch();
     els.screenPause.classList.remove("hidden");
@@ -1167,7 +1266,7 @@ els.btnResultsQuitCup.addEventListener("click", () => {
   audio.playClick();
   const wasFinal = !!(cupState && cupState.final);
   quitCup();
-  if (wasFinal) showTournaments(); else showTitle();
+  showTournaments();
 });
 document.getElementById("btn-tracks-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
 document.getElementById("btn-garage-back").addEventListener("click", () => {
@@ -1271,7 +1370,7 @@ syncAnnouncerBtn();
 
 // Mobile audio unlock: first gesture anywhere starts the appropriate theme.
 (() => {
-  const evs = ["pointerdown", "touchstart", "keydown"];
+  const evs = ["pointerdown", "touchstart", "touchend", "keydown"];
   const unlock = () => {
     audio.unlockMusic();
     if (audio.ctx && audio.ctx.state === "running") {
@@ -1288,7 +1387,12 @@ els.optAutoGas.addEventListener("change", () => {
 });
 
 document.getElementById("btn-resume").addEventListener("click", () => { audio.playClick(); togglePause(); });
-document.getElementById("btn-restart").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
+document.getElementById("btn-restart").addEventListener("click", () => {
+  audio.playClick();
+  // Restarting mid-Cup replays the current Cup race instead of silently abandoning the Cup.
+  if (cupState && !cupState.final) launchCupRace();
+  else launchRace(currentTrackId);
+});
 document.getElementById("btn-pause-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
 document.getElementById("btn-exit-menu").addEventListener("click", () => { audio.playClick(); quitCup(); showTitle(); });
 
@@ -1310,27 +1414,44 @@ document.getElementById("btn-results-garage").addEventListener("click", () => {
   garageReturnTo = (cupState && !cupState.final) ? "cupResults" : null;
   showGarage();
 });
-document.getElementById("btn-results-retry").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
+document.getElementById("btn-results-retry").addEventListener("click", () => {
+  audio.playClick();
+  if (cupState && !cupState.final) launchCupRace();
+  else launchRace(currentTrackId);
+});
 document.getElementById("btn-results-menu").addEventListener("click", () => { audio.playClick(); quitCup(); showTrackSelect(); });
 
 // Wire multi-touch buttons cleanly with Pointer Events
+const actionButtonReleases = [];
 document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
   const act = btn.dataset.action;
+  let activeId = null;
   const down = (e) => {
     e.preventDefault();
+    if (activeId !== null) return;
+    activeId = e.pointerId;
+    // Capture so sliding a finger slightly off the button keeps it held until lift-off.
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
     btn.classList.add("active");
     game.setTouchAction(act, true);
   };
   const up = (e) => {
-    e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      if (activeId === null || e.pointerId !== activeId) return;
+      try { if (btn.hasPointerCapture?.(e.pointerId)) btn.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    activeId = null;
     btn.classList.remove("active");
     game.setTouchAction(act, false);
   };
   btn.addEventListener("pointerdown", down);
   btn.addEventListener("pointerup", up);
   btn.addEventListener("pointercancel", up);
-  btn.addEventListener("pointerleave", up);
+  btn.addEventListener("lostpointercapture", up);
+  actionButtonReleases.push(() => up(null));
 });
+window.__actionButtonsReset = () => actionButtonReleases.forEach((fn) => fn());
 
 // Virtual thumbstick — isolated pointer tracking so it never interferes with DRIFT / NITRO / FIRE
 (() => {

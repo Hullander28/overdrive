@@ -1,5 +1,5 @@
 // Overdrive 3D — Procedural Sunlit PBR-Style Textures (Albedo + Bump)
-import * as THREE from "../lib/three.module.min.js?v=20261226f";
+import * as THREE from "../lib/three.module.min.js?v=20261226g";
 
 const cache = new Map();
 

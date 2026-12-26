@@ -1,5 +1,5 @@
 // Overdrive 3D — Sunlit Miniature RC Diorama WebGL Renderer (Three.js)
-import * as THREE from "../lib/three.module.min.js?v=20261226f";
+import * as THREE from "../lib/three.module.min.js?v=20261226g";
 import {
   getGrassTexture,
   getPatioConcreteTexture,
@@ -14,11 +14,11 @@ import {
   getTravertineTexture,
   getWorkbenchTexture,
   getHillsidePathTexture,
-} from "./textures3d.js?v=20261226f";
-import { createRCCarMesh } from "./cars3d.js?v=20261226f";
+} from "./textures3d.js?v=20261226g";
+import { createRCCarMesh, disposeCarMesh } from "./cars3d.js?v=20261226g";
 
-import { WORLD_W, WORLD_H } from "./data.js?v=20261226f";
-import { mergeStaticMeshes } from "./merge3d.js?v=20261226f";
+import { WORLD_W, WORLD_H } from "./data.js?v=20261226g";
+import { mergeStaticMeshes } from "./merge3d.js?v=20261226g";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -37,6 +37,28 @@ function makeStd(color, roughness = 0.7, metalness = 0.1, extra = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
   stdCache.set(key, m);
   return m;
+}
+
+const sharedGeometries = new Set(Object.values(sharedGeo));
+
+/**
+ * Release GPU resources owned by a removed subtree.
+ * Keeps shared geometries (sharedGeo), cached materials (stdCache) and every texture
+ * (textures are cached in textures3d.js and reused by later races).
+ */
+export function disposeSubtree(root) {
+  if (!root) return;
+  const sharedMats = new Set(stdCache.values());
+  const geos = new Set();
+  const mats = new Set();
+  root.traverse((o) => {
+    if (o.geometry && !sharedGeometries.has(o.geometry)) geos.add(o.geometry);
+    const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of list) if (!sharedMats.has(m)) mats.add(m);
+    if (o.isInstancedMesh && typeof o.dispose === "function") o.dispose();
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
 }
 
 // Build closed road ribbon BufferGeometry from spline samples
@@ -960,6 +982,18 @@ export class Renderer3D {
     this._color = new THREE.Color();
     this._projVec = new THREE.Vector3();
 
+    // Mobile WebViews can drop the GL context (memory pressure, app switching).
+    // preventDefault lets the browser restore it; three.js re-uploads resources on next render.
+    this.contextLost = false;
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    }, false);
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.contextLost = false;
+      this.resize();
+    }, false);
+
     // Crisp projected DOM floating callout pool
     this._initCalloutOverlay();
     this.resize();
@@ -994,14 +1028,22 @@ export class Renderer3D {
   }
 
   buildTrack(trackDef, geo, crates) {
-    // Clear previous track group
+    // Clear previous track group (dispose per-race geometries & materials to avoid GPU leaks)
     while (this.trackGroup.children.length > 0) {
-      this.trackGroup.remove(this.trackGroup.children[0]);
+      const child = this.trackGroup.children[0];
+      disposeSubtree(child);
+      this.trackGroup.remove(child);
     }
     // Clear previous dynamic pools
-    for (const m of this.carMeshes.values()) this.dynamicGroup.remove(m);
+    for (const m of this.carMeshes.values()) {
+      disposeCarMesh(m);
+      this.dynamicGroup.remove(m);
+    }
     this.carMeshes.clear();
-    for (const m of this.crateMeshes) this.dynamicGroup.remove(m);
+    for (const m of this.crateMeshes) {
+      disposeSubtree(m);
+      this.dynamicGroup.remove(m);
+    }
     this.crateMeshes = [];
 
     const theme = trackDef.theme;
@@ -1210,6 +1252,7 @@ export class Renderer3D {
   }
 
   syncAndRender(game) {
+    if (this.contextLost) return;
     const t = game.time || 0;
 
     // 1. Sync Cars
