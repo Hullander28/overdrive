@@ -1,7 +1,10 @@
 // Overdrive 3D — Sculpted Miniature RC Combat Vehicles & Sunlit Garage Turntable
-import * as THREE from "../lib/three.module.min.js?v=20261226e";
-import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226e";
-import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226e";
+import * as THREE from "../lib/three.module.min.js?v=20261226f";
+import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226f";
+import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226f";
+import { prepareCustomization, applyCarCustomization } from "./custom3d.js?v=20261226f";
+
+export { applyCarCustomization };
 
 // Shared geometries for low draw calls & smooth mobile/desktop FPS
 const sharedGeo = {
@@ -145,16 +148,18 @@ function createTurretPod() {
 
 // Build complete sculpted 3D RC Car mesh matching cars_roster_sheet.png
 // Car faces +X, Y is up, Z is right/left
-export function createRCCarMesh(carDef) {
+export function createRCCarMesh(carDef, custom = null) {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
+  const paintMats = []; // body materials recolored by Custom Paint & Liveries
 
   const primaryMat = new THREE.MeshStandardMaterial({
     color: carDef.primary,
     roughness: carDef.bodyType === "monster" ? 0.42 : 0.24,
     metalness: carDef.bodyType === "trophy" ? 0.48 : 0.28,
   });
+  paintMats.push(primaryMat);
   const secondaryMat = new THREE.MeshStandardMaterial({
     color: carDef.secondary,
     roughness: 0.3,
@@ -299,6 +304,7 @@ export function createRCCarMesh(carDef) {
       roughness: 0.28,
       metalness: 0.42,
     });
+    paintMats.push(carbonMat); // Apex upper body is carbon; paint recolors it too
     // Lower cyan aero body & side skirts
     addPart(bodyGroup, sharedGeo.box, primaryMat, [0, rideY + 2.4, 0], [49, 4.0, 23.5]);
     // Sculpted carbon hood & upper body
@@ -433,6 +439,7 @@ export function createRCCarMesh(carDef) {
   } else if (type === "phantom") {
     // PHANTOM: Pearl-white & crimson twin-fin RC prototype, closed canopy, sculpted diffuser
     const pearlMat = new THREE.MeshPhysicalMaterial({ color: carDef.primary, roughness: 0.18, metalness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+    paintMats.push(pearlMat);
     const crimsonMat = secondaryMat;
     const canopyMat = stdMat("phantom_canopy", { color: 0x3b0a14, roughness: 0.08, metalness: 0.9 });
     // Low wide prototype floor with crimson splitter
@@ -561,6 +568,7 @@ export function createRCCarMesh(carDef) {
 
   // Merge static body/chassis/cage/pod parts by material (brake lights keep their own animated material)
   mergeStaticMeshes(bodyGroup);
+  prepareCustomization(bodyGroup, paintMats);
 
   root.userData = {
     bodyGroup,
@@ -572,8 +580,13 @@ export function createRCCarMesh(carDef) {
     nitroGroup,
     ramShield,
     wheelSpin: 0,
+    carDef,
+    paintMats,
+    customKey: "stock|stock",
+    custom: { paintId: "stock", liveryId: "stock" },
   };
 
+  if (custom) applyCarCustomization(root, carDef, custom);
   return root;
 }
 
@@ -640,7 +653,7 @@ function initGarage3D(canvas) {
   garageScene.add(garageTurntable);
 }
 
-export function renderCarPreview3D(canvas, carDef, timeSec = 0) {
+export function renderCarPreview3D(canvas, carDef, timeSec = 0, custom = null) {
   initGarage3D(canvas);
   if (garageCurrentCarId !== carDef.id) {
     if (garageCarMesh) garageTurntable.remove(garageCarMesh);
@@ -648,9 +661,24 @@ export function renderCarPreview3D(canvas, carDef, timeSec = 0) {
     garageTurntable.add(garageCarMesh);
     garageCurrentCarId = carDef.id;
   }
+  if (custom && garageCarMesh) applyCarCustomization(garageCarMesh, carDef, custom);
   garageTurntable.rotation.y = -0.65 + timeSec * 0.42;
   if (garageCarMesh?.userData?.antennaGroup) {
     garageCarMesh.userData.antennaGroup.rotation.z = Math.sin(timeSec * 3.5) * 0.08;
   }
   garageRenderer.render(garageScene, garageCamera);
+}
+
+// QA helper: inspect the turntable car's current customization
+export function getGaragePreviewDebug() {
+  if (!garageCarMesh) return null;
+  const m = garageCarMesh.userData.paintMats && garageCarMesh.userData.paintMats[0];
+  return {
+    carId: garageCurrentCarId,
+    custom: garageCarMesh.userData.custom,
+    color: m ? "#" + m.color.getHexString() : null,
+    roughness: m ? m.roughness : null,
+    metalness: m ? m.metalness : null,
+    liveryMode: m && m.userData.liveryUniforms ? m.userData.liveryUniforms.uLiveryMode.value : null,
+  };
 }

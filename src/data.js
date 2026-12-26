@@ -1,11 +1,37 @@
 // Overdrive — Cars, Weapons, Upgrades, and 10 Sunlit Miniature RC Tracks
 
+export const UPGRADE_MAX_TIER = 3;
+export const UPGRADE_TIER_COSTS = [350, 750, 1350]; // cost to reach Tier 1 / 2 / 3
+
 export const UPGRADE_DEFS = [
-  { key: "engine", name: "Brushless Engine", desc: "+Top Speed & Acceleration", costs: [150, 300, 500, 800, 1200] },
-  { key: "armor",  name: "Roll-Cage Armor",  desc: "+Max HP & Ram Resistance",  costs: [120, 250, 420, 700, 1050] },
-  { key: "tires",  name: "Grip Drift Tires", desc: "+Cornering & Drift Control", costs: [130, 260, 450, 720, 1100] },
-  { key: "nitro",  name: "LiPo Nitro Pack",  desc: "+Drift Charge & Boost Speed", costs: [140, 280, 480, 760, 1150] },
+  { key: "engine", name: "ENGINE", full: "Brushless Engine", icon: "🏎️", desc: "+4.5% Top Speed & +5% Accel per tier", per: { speed: 4.5, accel: 5 } },
+  { key: "tires",  name: "TIRES",  full: "Grip Drift Tires", icon: "🛞", desc: "+5% Grip, +4% Cornering, +10% Rough Traction", per: { grip: 5, corner: 4, rough: 10 } },
+  { key: "nitro",  name: "NITRO",  full: "LiPo Nitro Pack",  icon: "⚡", desc: "+9% Nitro Recharge & +6% Boost Thrust", per: { recharge: 9, thrust: 6 } },
+  { key: "armor",  name: "ARMOR",  full: "Roll-Cage Armor",  icon: "🛡️", desc: "+12% Durability & Hit/Knockback Resistance", per: { hp: 12, resist: 12 } },
 ];
+
+// 8 Paint Finishes — unlocked globally once bought, equipped per car.
+export const PAINTS = [
+  { id: "stock",           name: "Stock Factory",  cost: 0,    color: null,      roughness: null, metalness: null },
+  { id: "matte_carbon",    name: "Matte Carbon",   cost: 400,  color: "#22262d", roughness: 0.78, metalness: 0.25 },
+  { id: "sunset_orange",   name: "Sunset Orange",  cost: 450,  color: "#ff5a1f", roughness: 0.2,  metalness: 0.55 },
+  { id: "electric_cyan",   name: "Electric Cyan",  cost: 450,  color: "#00d4ff", roughness: 0.18, metalness: 0.55 },
+  { id: "racing_crimson",  name: "Racing Crimson", cost: 500,  color: "#d91e36", roughness: 0.14, metalness: 0.38, clearcoat: 1.0 },
+  { id: "emerald_metallic",name: "Emerald Metallic",cost: 550, color: "#10b981", roughness: 0.2,  metalness: 0.7,  clearcoat: 0.8 },
+  { id: "pearl_white",     name: "Pearl White",    cost: 600,  color: "#f4f7fb", roughness: 0.16, metalness: 0.3,  clearcoat: 1.0 },
+  { id: "gold_24k",        name: "24K Gold",       cost: 1200, color: "#f5b82e", roughness: 0.22, metalness: 0.85 },
+];
+
+// 4 Livery / Stripe styles — unlocked globally once bought, equipped per car.
+export const LIVERIES = [
+  { id: "stock",        name: "Clean Body",           short: "CLEAN",       cost: 0 },
+  { id: "twin_stripes", name: "Twin Racing Stripes",  short: "STRIPES",     cost: 300 },
+  { id: "checkered",    name: "Checkered Side Accent",short: "CHECKERS",    cost: 450 },
+  { id: "carbon_hood",  name: "Pro Carbon Hood",      short: "CARBON HOOD", cost: 650 },
+];
+
+export function getPaintById(id) { return PAINTS.find((p) => p.id === id) || PAINTS[0]; }
+export function getLiveryById(id) { return LIVERIES.find((l) => l.id === id) || LIVERIES[0]; }
 
 export const CARS = [
   {
@@ -699,19 +725,29 @@ export function getTrackById(id) {
   return TRACKS.find((t) => t.id === id) || TRACKS[0];
 }
 
-export function getEffectiveCarPhys(carDef, carUpgrades = {}) {
-  const eng = carUpgrades.engine || 0;
-  const arm = carUpgrades.armor || 0;
-  const tir = carUpgrades.tires || 0;
-  const nit = carUpgrades.nitro || 0;
+// Player-only upgraded physics. AI cars always spawn with stock base stats,
+// so Garage upgrades give the player a real, earned edge.
+export function getUpgradedCarStats(carDef, upgrades = {}) {
+  const clampTier = (v) => Math.max(0, Math.min(UPGRADE_MAX_TIER, Math.floor(Number(v) || 0)));
+  const eng = clampTier(upgrades.engine);
+  const arm = clampTier(upgrades.armor);
+  const tir = clampTier(upgrades.tires);
+  const nit = clampTier(upgrades.nitro);
+  const baseBoost = carDef.phys.nitroBoost || 1.38;
   return {
     ...carDef.phys,
     maxSpeed: carDef.phys.maxSpeed * (1 + eng * 0.045),
-    accel: carDef.phys.accel * (1 + eng * 0.06),
+    accel: carDef.phys.accel * (1 + eng * 0.05),
+    turnRate: carDef.phys.turnRate * (1 + tir * 0.04),
+    gripBonus: tir * 0.05,          // +5% lateral grip / recovery per tier
+    roughTraction: tir * 0.10,      // +10% rough/hazard surface traction per tier
+    nitroCharge: carDef.phys.nitroCharge * (1 + nit * 0.09),
+    nitroBoost: 1 + (baseBoost - 1) * (1 + nit * 0.06), // +6% boost thrust per tier
     maxHp: Math.round(carDef.phys.maxHp * (1 + arm * 0.12)),
-    turnRate: carDef.phys.turnRate * (1 + tir * 0.035),
-    driftGrip: Math.min(0.975, carDef.phys.driftGrip + tir * 0.005),
-    nitroCharge: carDef.phys.nitroCharge * (1 + nit * 0.10),
-    nitroBoost: 1.38 + nit * 0.04,
+    hitResist: Math.min(0.6, arm * 0.12), // reduced hit slowdown & knockback
+    tiers: { engine: eng, tires: tir, nitro: nit, armor: arm },
   };
 }
+
+// Back-compat alias
+export const getEffectiveCarPhys = getUpgradedCarStats;

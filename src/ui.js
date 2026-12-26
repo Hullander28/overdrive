@@ -1,9 +1,10 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226e";
-import { renderCarPreview } from "./cars.js?v=20261226e";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226e";
-import { audio } from "./audio.js?v=20261226e";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226f";
+import { renderCarPreview } from "./cars.js?v=20261226f";
+import { getGaragePreviewDebug } from "./cars3d.js?v=20261226f";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226f";
+import { audio } from "./audio.js?v=20261226f";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -20,6 +21,10 @@ function defaultSave() {
     soundMuted: false,
     touchControls: "auto", // auto | on | off
     autoGas: true,
+    unlockedPaints: ["stock"],
+    unlockedLiveries: ["stock"],
+    carPaint: {},
+    carLivery: {},
   };
 }
 
@@ -52,6 +57,37 @@ function migrateTrophies() {
   }
 }
 migrateTrophies();
+// Garage customization migration: keep legacy data, clamp old 5-tier upgrades to the new 3 tiers.
+function migrateGarageCustom() {
+  if (!save.upgrades || typeof save.upgrades !== "object") save.upgrades = {};
+  for (const id of Object.keys(save.upgrades)) {
+    const u = save.upgrades[id];
+    if (!u || typeof u !== "object") { save.upgrades[id] = { engine: 0, tires: 0, nitro: 0, armor: 0 }; continue; }
+    for (const k of ["engine", "tires", "nitro", "armor"]) {
+      u[k] = Math.max(0, Math.min(UPGRADE_MAX_TIER, Math.floor(Number(u[k]) || 0)));
+    }
+  }
+  if (!Array.isArray(save.unlockedPaints)) save.unlockedPaints = ["stock"];
+  if (!save.unlockedPaints.includes("stock")) save.unlockedPaints.unshift("stock");
+  if (!Array.isArray(save.unlockedLiveries)) save.unlockedLiveries = ["stock"];
+  if (!save.unlockedLiveries.includes("stock")) save.unlockedLiveries.unshift("stock");
+  if (!save.carPaint || typeof save.carPaint !== "object") save.carPaint = {};
+  if (!save.carLivery || typeof save.carLivery !== "object") save.carLivery = {};
+}
+migrateGarageCustom();
+
+function getCarUpgrades(carId) {
+  const u = save.upgrades[carId] || {};
+  return { engine: u.engine || 0, tires: u.tires || 0, nitro: u.nitro || 0, armor: u.armor || 0 };
+}
+function getCarCustom(carId) {
+  const p = save.carPaint[carId];
+  const l = save.carLivery[carId];
+  return {
+    paintId: p && save.unlockedPaints.includes(p) ? p : "stock",
+    liveryId: l && save.unlockedLiveries.includes(l) ? l : "stock",
+  };
+}
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
@@ -145,6 +181,20 @@ const els = {
 
 let currentTrackId = "patio";
 let garageViewingCarId = save.selectedCar;
+let garageTab = "cars";
+// Preview of a locked paint/livery on the turntable (not yet bought)
+let garagePreview = { paintId: null, liveryId: null };
+function garageShownCustom() {
+  const eq = getCarCustom(garageViewingCarId);
+  return {
+    paintId: garagePreview.paintId || eq.paintId,
+    liveryId: garagePreview.liveryId || eq.liveryId,
+  };
+}
+function celebratePurchase() {
+  audio.playUpgrade();
+  audio.playVictory();
+}
 let garageRaf = null;
 let liveRaceCash = 0;
 
@@ -319,7 +369,7 @@ function showGarage() {
   renderGarage();
 
   const spin = (ts) => {
-    renderCarPreview(els.garageCanvas, getCarById(garageViewingCarId), ts / 1000);
+    renderCarPreview(els.garageCanvas, getCarById(garageViewingCarId), ts / 1000, garageShownCustom());
     garageRaf = requestAnimationFrame(spin);
   };
   garageRaf = requestAnimationFrame(spin);
@@ -336,21 +386,33 @@ function renderGarage() {
   els.garageCarRole.textContent = `${car.role} • ${car.tagline}`;
   els.garageCarPerk.classList.toggle("hidden", car.maxCharges < 2);
 
-  // Stat bars with upgrade boosts
+  // Stat bars: base stat + bright golden upgrade extension
+  const tierOf = { SPEED: upg.engine, ACCEL: upg.engine, HANDLING: upg.tires, ARMOR: upg.armor, NITRO: upg.nitro };
+  const perTier = { SPEED: 4.5, ACCEL: 5, HANDLING: 4.5, ARMOR: 6, NITRO: 5 };
   const displayStats = [
-    ["SPEED",    Math.min(100, car.stats.speed + (upg.engine || 0) * 4)],
-    ["ACCEL",    Math.min(100, car.stats.accel + (upg.engine || 0) * 4)],
-    ["HANDLING", Math.min(100, car.stats.handling + (upg.tires || 0) * 4)],
-    ["ARMOR",    Math.min(100, car.stats.armor + (upg.armor || 0) * 5)],
-    ["NITRO",    Math.min(100, car.stats.nitro + (upg.nitro || 0) * 4)],
+    ["SPEED", car.stats.speed],
+    ["ACCEL", car.stats.accel],
+    ["HANDLING", car.stats.handling],
+    ["ARMOR", car.stats.armor],
+    ["NITRO", car.stats.nitro],
   ];
-  els.garageCarStats.innerHTML = displayStats.map(([label, val]) => `
-    <div class="stat-row">
+  els.garageCarStats.innerHTML = displayStats.map(([label, base]) => {
+    const t = tierOf[label] || 0;
+    const bonus = Math.round(t * perTier[label] * 10) / 10;
+    const total = Math.min(100, base + bonus);
+    const baseW = Math.min(base, total);
+    const bonusTxt = bonus % 1 === 0 ? String(bonus) : bonus.toFixed(1);
+    return `
+    <div class="stat-row" data-stat="${label}">
       <span>${label}</span>
-      <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:${val}%"></div></div>
-      <span>${val}</span>
+      <div class="stat-bar-bg">
+        <div class="stat-bar-fill" style="width:${baseW}%"></div>
+        ${bonus > 0 ? `<div class="stat-bar-upgrade" style="left:${baseW}%;width:${Math.max(0, total - baseW)}%"></div>` : ""}
+      </div>
+      <span class="stat-val">${Math.round(total)}${bonus > 0 ? `<small class="stat-bonus">+${bonusTxt}</small>` : ""}</span>
     </div>
-  `).join("");
+  `;
+  }).join("");
 
   if (!unlocked) {
     els.garageCarAction.innerHTML = `
@@ -412,26 +474,71 @@ function renderGarage() {
     btn.addEventListener("click", () => {
       audio.playClick();
       garageViewingCarId = btn.dataset.car;
+      garagePreview = { paintId: null, liveryId: null };
       renderGarage();
     });
   });
 
-  // 4 Upgrades × 5 tiers
+  renderGarageTabs(car, unlocked, upg);
+}
+
+function setGarageTab(tab) {
+  garageTab = tab;
+  document.querySelectorAll(".garage-tab").forEach((b) => {
+    const on = b.dataset.gtab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  for (const t of ["cars", "upgrades", "paint"]) {
+    document.getElementById(`garage-tab-${t}`).classList.toggle("hidden", t !== tab);
+  }
+}
+
+document.querySelectorAll(".garage-tab").forEach((b) => {
+  b.addEventListener("click", () => {
+    audio.playClick();
+    setGarageTab(b.dataset.gtab);
+    renderGarage();
+  });
+});
+
+function upgradeBonusText(key, lvl) {
+  if (lvl <= 0) return "Stock";
+  const f = (x) => (Math.round(x * 10) / 10).toString();
+  if (key === "engine") return `+${f(lvl * 4.5)}% Speed · +${f(lvl * 5)}% Accel`;
+  if (key === "tires") return `+${f(lvl * 5)}% Grip · +${f(lvl * 4)}% Cornering · +${f(lvl * 10)}% Rough`;
+  if (key === "nitro") return `+${f(lvl * 9)}% Recharge · +${f(lvl * 6)}% Thrust`;
+  return `+${f(lvl * 12)}% Durability · +${f(lvl * 12)}% Hit Resist`;
+}
+
+function renderGarageTabs(car, unlocked, upg) {
+  setGarageTab(garageTab);
+  const hintU = document.getElementById("garage-locked-hint-upg");
+  const hintP = document.getElementById("garage-locked-hint-paint");
+  hintU.classList.toggle("hidden", unlocked);
+  hintP.classList.toggle("hidden", unlocked);
+  document.getElementById("garage-upgrades-label").textContent = `${car.name.toUpperCase()} · PERFORMANCE UPGRADES (3 TIERS)`;
+
   els.garageUpgrades.innerHTML = UPGRADE_DEFS.map((u) => {
     const lvl = upg[u.key] || 0;
-    const maxed = lvl >= 5;
-    const cost = maxed ? 0 : u.costs[lvl];
-    const pips = Array.from({ length: 5 }, (_, i) => `<div class="upgrade-pip ${i < lvl ? "filled" : ""}"></div>`).join("");
+    const maxed = lvl >= UPGRADE_MAX_TIER;
+    const cost = maxed ? 0 : UPGRADE_TIER_COSTS[lvl];
+    const pips = Array.from({ length: UPGRADE_MAX_TIER }, (_, i) => `<span class="tier-pip ${i < lvl ? "filled" : ""}">${i < lvl ? "■" : "□"}</span>`).join("");
+    const afford = save.cash >= cost;
+    const label = !unlocked ? "LOCKED" : maxed ? "MAXED" : `UPGRADE (${cost.toLocaleString()})`;
     return `
-      <div class="upgrade-card">
-        <div class="upgrade-top">
-          <span>${u.name}</span>
-          <span>Lv ${lvl}/5</span>
+      <div class="upgrade-card upgrade-row" data-upg-card="${u.key}" data-level="${lvl}">
+        <div class="upgrade-row-info">
+          <div class="upgrade-top">
+            <span>${u.icon} ${u.name}</span>
+            <span class="tier-pips" aria-label="Tier ${lvl} of 3">${pips}</span>
+            <span class="tier-lv">Lv ${lvl}/3</span>
+          </div>
+          <div class="upgrade-desc">${u.desc}</div>
+          <div class="upgrade-bonus ${lvl > 0 ? "has-bonus" : ""}">${upgradeBonusText(u.key, lvl)}</div>
         </div>
-        <div class="upgrade-desc">${u.desc}</div>
-        <div class="upgrade-pips">${pips}</div>
-        <button class="btn btn-sm ${maxed ? "btn-ghost" : "btn-primary"}" data-upg="${u.key}" ${(!unlocked || maxed || save.cash < cost) ? "disabled" : ""}>
-          ${!unlocked ? "UNLOCK CAR FIRST" : maxed ? "MAXED" : `UPGRADE $${cost}`}
+        <button class="btn btn-sm ${maxed ? "btn-ghost" : "btn-primary"}" data-upg="${u.key}" ${(!unlocked || maxed || !afford) ? "disabled" : ""}>
+          ${label}${unlocked && !maxed && !afford ? `<small>NEED $${(cost - save.cash).toLocaleString()}</small>` : ""}
         </button>
       </div>
     `;
@@ -439,21 +546,131 @@ function renderGarage() {
 
   els.garageUpgrades.querySelectorAll("[data-upg]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!unlocked) return;
       const key = btn.dataset.upg;
-      const uDef = UPGRADE_DEFS.find((x) => x.key === key);
       if (!save.upgrades[car.id]) save.upgrades[car.id] = { engine: 0, armor: 0, tires: 0, nitro: 0 };
       const lvl = save.upgrades[car.id][key] || 0;
-      if (lvl >= 5) return;
-      const cost = uDef.costs[lvl];
+      if (lvl >= UPGRADE_MAX_TIER) return;
+      const cost = UPGRADE_TIER_COSTS[lvl];
       if (save.cash >= cost) {
         save.cash -= cost;
         save.upgrades[car.id][key] = lvl + 1;
         persist();
-        audio.playUpgrade();
+        celebratePurchase();
         renderGarage();
       }
     });
   });
+
+  renderPaintTab(car, unlocked);
+}
+
+function renderPaintTab(car, unlocked) {
+  const eq = getCarCustom(car.id);
+  const shown = garageShownCustom();
+  const grid = document.getElementById("garage-paint-grid");
+  const row = document.getElementById("garage-livery-row");
+  const action = document.getElementById("garage-paint-action");
+
+  grid.innerHTML = PAINTS.map((p) => {
+    const owned = save.unlockedPaints.includes(p.id);
+    const isEq = eq.paintId === p.id;
+    const isShown = shown.paintId === p.id;
+    const swatch = p.color || car.primary;
+    return `
+      <button type="button" class="paint-swatch ${isShown ? "active" : ""} ${isEq ? "equipped" : ""} ${owned ? "" : "locked"}" data-paint="${p.id}" ${unlocked ? "" : "disabled"} title="${p.name}">
+        <span class="swatch-chip finish-${p.id}" style="background:${swatch}"></span>
+        <span class="swatch-name">${p.name}</span>
+        <span class="swatch-badge">${isEq ? "✓ ON" : owned ? (p.cost === 0 ? "FREE" : "OWNED") : `🔒 $${p.cost.toLocaleString()}`}</span>
+      </button>
+    `;
+  }).join("");
+
+  row.innerHTML = LIVERIES.map((l) => {
+    const owned = save.unlockedLiveries.includes(l.id);
+    const isEq = eq.liveryId === l.id;
+    const isShown = shown.liveryId === l.id;
+    return `
+      <button type="button" class="livery-btn ${isShown ? "active" : ""} ${isEq ? "equipped" : ""} ${owned ? "" : "locked"}" data-livery="${l.id}" ${unlocked ? "" : "disabled"}>
+        <span class="livery-icon livery-icon-${l.id}"></span>
+        <span class="livery-name">${l.short}</span>
+        <span class="swatch-badge">${isEq ? "✓ ON" : owned ? (l.cost === 0 ? "FREE" : "OWNED") : `🔒 $${l.cost.toLocaleString()}`}</span>
+      </button>
+    `;
+  }).join("");
+
+  const pendPaint = garagePreview.paintId && !save.unlockedPaints.includes(garagePreview.paintId) ? PAINTS.find((p) => p.id === garagePreview.paintId) : null;
+  const pendLiv = garagePreview.liveryId && !save.unlockedLiveries.includes(garagePreview.liveryId) ? LIVERIES.find((l) => l.id === garagePreview.liveryId) : null;
+  const pend = pendLiv || pendPaint;
+  if (!unlocked) {
+    action.innerHTML = `<div class="paint-status">Preview only. Buy ${car.name} to upgrade &amp; customize it.</div>`;
+  } else if (pend) {
+    const afford = save.cash >= pend.cost;
+    action.innerHTML = `
+      <div class="paint-status">Previewing <b>${pend.name}</b></div>
+      <button type="button" id="btn-buy-custom" class="btn btn-primary btn-sm" data-kind="${pendLiv ? "livery" : "paint"}" data-id="${pend.id}" ${afford ? "" : "disabled"}>BUY &amp; EQUIP ($${pend.cost.toLocaleString()})${afford ? "" : ` · NEED $${(pend.cost - save.cash).toLocaleString()}`}</button>
+      <button type="button" id="btn-cancel-preview" class="btn btn-ghost btn-sm">CANCEL</button>
+    `;
+    document.getElementById("btn-buy-custom").addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      buyCustom(car, b.dataset.kind, b.dataset.id);
+    });
+    document.getElementById("btn-cancel-preview").addEventListener("click", () => {
+      audio.playClick();
+      garagePreview = { paintId: null, liveryId: null };
+      renderGarage();
+    });
+  } else {
+    const pn = PAINTS.find((p) => p.id === eq.paintId);
+    const ln = LIVERIES.find((l) => l.id === eq.liveryId);
+    action.innerHTML = `<div class="paint-status">${car.name}: <b>${pn.name}</b> · <b>${ln.name}</b></div>`;
+  }
+
+  grid.querySelectorAll("[data-paint]").forEach((btn) => {
+    btn.addEventListener("click", () => onCustomTap(car, unlocked, "paint", btn.dataset.paint));
+  });
+  row.querySelectorAll("[data-livery]").forEach((btn) => {
+    btn.addEventListener("click", () => onCustomTap(car, unlocked, "livery", btn.dataset.livery));
+  });
+}
+
+function onCustomTap(car, unlocked, kind, id) {
+  if (!unlocked) return;
+  const list = kind === "paint" ? save.unlockedPaints : save.unlockedLiveries;
+  const def = (kind === "paint" ? PAINTS : LIVERIES).find((x) => x.id === id);
+  if (list.includes(id)) {
+    if (kind === "paint") { save.carPaint[car.id] = id; garagePreview.paintId = null; }
+    else { save.carLivery[car.id] = id; garagePreview.liveryId = null; }
+    persist();
+    audio.playClick();
+    renderGarage();
+    return;
+  }
+  // Locked: preview on the turntable; buy & equip right away when affordable
+  if (kind === "paint") garagePreview.paintId = id; else garagePreview.liveryId = id;
+  if (save.cash >= def.cost) {
+    buyCustom(car, kind, id);
+  } else {
+    audio.playClick();
+    renderGarage();
+  }
+}
+
+function buyCustom(car, kind, id) {
+  if (!save.unlockedCars.includes(car.id)) return;
+  const def = (kind === "paint" ? PAINTS : LIVERIES).find((x) => x.id === id);
+  const list = kind === "paint" ? save.unlockedPaints : save.unlockedLiveries;
+  if (!def) return;
+  if (!list.includes(id)) {
+    if (save.cash < def.cost) return;
+    save.cash -= def.cost;
+    list.push(id);
+  }
+  if (kind === "paint") { save.carPaint[car.id] = id; garagePreview.paintId = null; }
+  else { save.carLivery[car.id] = id; garagePreview.liveryId = null; }
+  persist();
+  celebratePurchase();
+  renderGarage();
 }
 
 function launchRace(trackId, opts = {}) {
@@ -466,7 +683,7 @@ function launchRace(trackId, opts = {}) {
   updateHudCupBadge();
   syncAudioAndTouch();
   const carId = cupState ? cupState.carId : save.selectedCar;
-  game.startRace(trackId, carId, save.upgrades);
+  game.startRace(trackId, carId, save.upgrades, getCarCustom(carId));
 }
 
 function updateHudCupBadge() {
@@ -1255,6 +1472,18 @@ window.OVERDRIVE_DEBUG = {
     }
   },
   openGarage: () => showGarage(),
+  setGarageTab: (t) => { setGarageTab(t); renderGarage(); },
+  garagePreviewDebug: () => getGaragePreviewDebug(),
+  playerPhys: () => game.player ? JSON.parse(JSON.stringify(game.player.phys)) : null,
+  playerCustom: () => {
+    const mesh = game.renderer3d && game.player ? game.renderer3d.carMeshes.get(game.player.id) : null;
+    if (!mesh) return null;
+    const m = mesh.userData.paintMats && mesh.userData.paintMats[0];
+    return { custom: mesh.userData.custom, color: m ? "#" + m.color.getHexString() : null, metalness: m ? m.metalness : null,
+      liveryMode: m && m.userData.liveryUniforms ? m.userData.liveryUniforms.uLiveryMode.value : null };
+  },
+  aiPhys: () => game.cars.filter((c) => !c.isPlayer).map((c) => ({ id: c.def.id, maxSpeed: c.phys.maxSpeed, maxHp: c.phys.maxHp })),
+  renderStats: () => game.getRenderStats ? game.getRenderStats() : null,
   openTracks: () => showTrackSelect(),
   openTitle: () => showTitle(),
   openTournaments: () => showTournaments(),

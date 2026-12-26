@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226e";
-import { Renderer3D } from "./renderer3d.js?v=20261226e";
-import { audio } from "./audio.js?v=20261226e";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261226f";
+import { Renderer3D } from "./renderer3d.js?v=20261226f";
+import { audio } from "./audio.js?v=20261226f";
 
 const SPLINE_SAMPLES = 560;
 
@@ -233,9 +233,10 @@ export class OverdriveGame {
     this._setupRace(TRACKS[0], CARS[0], {}, true);
   }
 
-  startRace(trackId, carId, upgrades) {
+  startRace(trackId, carId, upgrades, custom = null) {
     const trackDef = getTrackById(trackId);
     const carDef = getCarById(carId);
+    this.playerCustom = custom || null; // { paintId, liveryId } for the player's 3D car
     this._setupRace(trackDef, carDef, upgrades, false);
     this.mode = "countdown";
     this.countdownTimer = 2.6;
@@ -326,7 +327,7 @@ export class OverdriveGame {
       const isPlayer = !isAttract && i === 0;
       const def = i === 0 ? playerCarDef : rivalPool[(i - 1) % rivalPool.length];
       const upg = isPlayer ? (allUpgrades[def.id] || {}) : {};
-      const phys = getEffectiveCarPhys(def, upg);
+      const phys = getUpgradedCarStats(def, upg);
 
       const row = Math.floor(i / 2);
       const stagger = (i % 2 === 1) ? 26 : 0;
@@ -340,6 +341,7 @@ export class OverdriveGame {
         isPlayer,
         def,
         phys,
+        custom: isPlayer ? (this.playerCustom || null) : null,
         x: s.x + s.nx * lane,
         y: s.y + s.ny * lane,
         vx: 0,
@@ -871,13 +873,15 @@ export class OverdriveGame {
 
   _damageCar(target, dmg, attacker, spinSec = 1.0) {
     if (target.ramTimer > 0) return; // Shielded!
-    target.hp -= dmg;
+    const resist = target.phys.hitResist || 0; // Armor upgrade: tougher, less slowdown
+    target.hp -= dmg * (1 - resist * 0.5);
     target.lastHitBy = attacker;
     if (spinSec > 0) {
-      target.stunTimer = Math.max(target.stunTimer, spinSec);
+      target.stunTimer = Math.max(target.stunTimer, spinSec * (1 - resist));
       target.spinDir = Math.random() > 0.5 ? 1 : -1;
-      target.vx *= 0.42;
-      target.vy *= 0.42;
+      const keep = 0.42 + (1 - 0.42) * resist;
+      target.vx *= keep;
+      target.vy *= keep;
     }
     if (target.isPlayer) this.shake = Math.max(this.shake, 9);
 
@@ -1015,19 +1019,21 @@ export class OverdriveGame {
           const sepVel = relVx * nx + relVy * ny;
           if (sepVel < 0) {
             const imp = -sepVel * 0.72;
-            a.vx -= nx * imp * (b.phys.mass / totalMass);
-            a.vy -= ny * imp * (b.phys.mass / totalMass);
-            b.vx += nx * imp * (a.phys.mass / totalMass);
-            b.vy += ny * imp * (a.phys.mass / totalMass);
+            const kbA = 1 - (a.phys.hitResist || 0); // Armor: knockback resistance
+            const kbB = 1 - (b.phys.hitResist || 0);
+            a.vx -= nx * imp * (b.phys.mass / totalMass) * kbA;
+            a.vy -= ny * imp * (b.phys.mass / totalMass) * kbA;
+            b.vx += nx * imp * (a.phys.mass / totalMass) * kbB;
+            b.vy += ny * imp * (a.phys.mass / totalMass) * kbB;
             this._spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2, "#fde047", 5, 110);
 
             // Turbo Ram smash!
             if (a.ramTimer > 0 && b.ramTimer <= 0) {
               this._damageCar(b, 55, a, 1.1);
-              b.vx += nx * 240; b.vy += ny * 240;
+              b.vx += nx * 240 * (1 - (b.phys.hitResist || 0)); b.vy += ny * 240 * (1 - (b.phys.hitResist || 0));
             } else if (b.ramTimer > 0 && a.ramTimer <= 0) {
               this._damageCar(a, 55, b, 1.1);
-              a.vx -= nx * 240; a.vy -= ny * 240;
+              a.vx -= nx * 240 * (1 - (a.phys.hitResist || 0)); a.vy -= ny * 240 * (1 - (a.phys.hitResist || 0));
             }
           }
         }
@@ -1292,7 +1298,7 @@ export class OverdriveGame {
       let fwdVel = car.vx * fx + car.vy * fy;
       let latVel = car.vx * rx + car.vy * ry;
 
-      const boostMult = car.ramTimer > 0 ? 1.32 : (car.nitroActive ? car.phys.nitroBoost : 1.0);
+      const boostMult = car.ramTimer > 0 ? 1.32 : (car.nitroActive ? (car.phys.nitroBoost || 1.38) : 1.0);
       const maxSpd = car.phys.maxSpeed * boostMult;
       const acc = car.phys.accel * (car.nitroActive ? 1.5 : 1.0);
 
@@ -1313,7 +1319,8 @@ export class OverdriveGame {
       } else {
         latGrip = 0.75;
       }
-      latVel *= Math.pow(latGrip, dt * 60);
+      // Tires upgrade: +5% lateral grip / recovery per tier (slip decays faster)
+      latVel *= Math.pow(latGrip, dt * 60 * (1 + (car.phys.gripBonus || 0)));
 
       car.vx = fx * fwdVel + rx * latVel;
       car.vy = fy * fwdVel + ry * latVel;
@@ -1382,13 +1389,15 @@ export class OverdriveGame {
     if (car.z <= 6 && car.ramTimer <= 0) {
       for (const h of this.geo.staticHazards) {
         if (Math.hypot(car.x - h.x, car.y - h.y) < h.radius) {
+          // Tires upgrade: +10% rough/hazard surface traction per tier
+          const tireTrac = Math.max(0.4, 1 - (car.phys.roughTraction || 0));
           if (h.type === "puddle") {
-            car.vx *= 0.96;
-            car.vy *= 0.96;
+            car.vx *= 1 - 0.04 * tireTrac;
+            car.vy *= 1 - 0.04 * tireTrac;
             if (Math.random() < 0.3) this._spawnParticles(car.x, car.y, "#bae6fd", 1, 70);
           } else if (h.type === "slick") {
             // Wet slate: tires lose lateral grip and the car slides wide
-            const resist = car.def.id === "kodiak" ? 0.45 : 1;
+            const resist = (car.def.id === "kodiak" ? 0.45 : 1) * tireTrac;
             car.vx *= 1 - 0.012 * resist;
             car.vy *= 1 - 0.012 * resist;
             const fx = Math.cos(car.angle), fy = Math.sin(car.angle);
@@ -1398,7 +1407,7 @@ export class OverdriveGame {
             if (Math.random() < 0.25) this._spawnParticles(car.x, car.y, "#bae6fd", 1, 60);
           } else if (h.type === "sawdust") {
             // Sawdust drift zone: loose surface, slides easily and scrubs a little speed
-            const resist = car.def.id === "kodiak" ? 0.4 : 1;
+            const resist = (car.def.id === "kodiak" ? 0.4 : 1) * tireTrac;
             car.vx *= 1 - 0.018 * resist;
             car.vy *= 1 - 0.018 * resist;
             const fx = Math.cos(car.angle), fy = Math.sin(car.angle);
@@ -1408,16 +1417,16 @@ export class OverdriveGame {
             if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#f1d9a0", 1, 60);
           } else if (h.type === "gravel") {
             // Gravel shoulder: slows the car noticeably
-            const resist = car.def.id === "kodiak" ? 0.35 : 1;
+            const resist = (car.def.id === "kodiak" ? 0.35 : 1) * tireTrac;
             car.vx *= 1 - 0.035 * resist;
             car.vy *= 1 - 0.035 * resist;
             if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#a8a29e", 1, 70);
           } else if (h.type === "oil" && car.stunTimer <= 0) {
-            car.stunTimer = 0.85;
+            car.stunTimer = 0.85 * tireTrac;
             if (car.isPlayer && this.mode === "racing") audio.playAnnouncer("wipeout", { priority: 1, cooldownMs: 4500 });
             car.spinDir = Math.random() > 0.5 ? 1 : -1;
-            car.vx *= 0.58;
-            car.vy *= 0.58;
+            car.vx *= 1 - 0.42 * tireTrac;
+            car.vy *= 1 - 0.42 * tireTrac;
           }
         }
       }

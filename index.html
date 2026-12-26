@@ -9,7 +9,7 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css?v=20261226e" />
+  <link rel="stylesheet" href="./style.css?v=20261226f" />
 </head>
 <body>
   <div id="app">
@@ -172,10 +172,28 @@
             <div id="garage-car-action" class="car-action-row"></div>
           </div>
           <div class="garage-right">
-            <div class="section-label">SELECT RC RIG</div>
-            <div id="garage-roster-strip" class="roster-strip"></div>
-            <div class="section-label">PERFORMANCE UPGRADES (5 TIERS)</div>
-            <div id="garage-upgrades-list" class="upgrades-list"></div>
+            <div class="garage-tabs" role="tablist" aria-label="Garage sections">
+              <button type="button" class="garage-tab active" data-gtab="cars" role="tab" aria-selected="true">CARS</button>
+              <button type="button" class="garage-tab" data-gtab="upgrades" role="tab" aria-selected="false">UPGRADES</button>
+              <button type="button" class="garage-tab" data-gtab="paint" role="tab" aria-selected="false">PAINT</button>
+            </div>
+            <div id="garage-tab-cars" class="garage-tab-panel">
+              <div class="section-label">SELECT RC RIG</div>
+              <div id="garage-roster-strip" class="roster-strip"></div>
+            </div>
+            <div id="garage-tab-upgrades" class="garage-tab-panel hidden">
+              <div class="section-label" id="garage-upgrades-label">PERFORMANCE UPGRADES (3 TIERS)</div>
+              <div id="garage-locked-hint-upg" class="garage-locked-hint hidden">🔒 Unlock this car to upgrade &amp; customize</div>
+              <div id="garage-upgrades-list" class="upgrades-list upgrade-rows"></div>
+            </div>
+            <div id="garage-tab-paint" class="garage-tab-panel hidden">
+              <div id="garage-locked-hint-paint" class="garage-locked-hint hidden">🔒 Unlock this car to upgrade &amp; customize</div>
+              <div class="section-label">PAINT FINISH</div>
+              <div id="garage-paint-grid" class="paint-grid"></div>
+              <div class="section-label">LIVERY / STRIPES</div>
+              <div id="garage-livery-row" class="livery-row"></div>
+              <div id="garage-paint-action" class="paint-action-row"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -279,6 +297,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js?v=20261226e"></script>
+  <script type="module" src="./src/ui.js?v=20261226f"></script>
 </body>
 </html>
