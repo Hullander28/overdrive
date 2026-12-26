@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226a";
-import { renderCarPreview } from "./cars.js?v=20261226a";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226a";
-import { audio } from "./audio.js?v=20261226a";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226b";
+import { renderCarPreview } from "./cars.js?v=20261226b";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226b";
+import { audio } from "./audio.js?v=20261226b";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -185,7 +185,7 @@ function renderTrackCards() {
     card.insertAdjacentHTML("beforeend", `
       <div class="track-meta">
         <span class="track-name">${tr.index + 1}. ${tr.name}</span>
-        <span class="track-theme">${tr.themeLabel}</span>
+        <span class="track-theme-row"><span class="track-theme">${tr.themeLabel}</span><span class="diff-badge diff-${(tr.difficulty || "CLUB").toLowerCase()}">${tr.difficulty || "CLUB"}</span></span>
       </div>
       <div class="track-desc">${tr.desc}</div>
       <div class="track-footer">
@@ -226,11 +226,13 @@ function drawTrackThumb(canvas, trackDef) {
   const w = canvas.width, h = canvas.height;
   const themeBg = {
     patio: "#5c7d3c", sandbox: "#7b6540", driveway: "#3f5a33",
-    garage: "#475569", deck: "#4c6e32", culdesac: "#5b6435"
+    garage: "#475569", deck: "#4c6e32", culdesac: "#5b6435",
+    greenhouse: "#5f7d3a", poolside: "#cdbf9f", workshop: "#8a6236", hillside: "#4f7336"
   };
   const roadCol = {
     patio: "#d6ccb4", sandbox: "#d4ad76", driveway: "#52585f",
-    garage: "#94a3b8", deck: "#a86f40", culdesac: "#474d54"
+    garage: "#94a3b8", deck: "#a86f40", culdesac: "#474d54",
+    greenhouse: "#b85c38", poolside: "#e2d5b8", workshop: "#d2a86c", hillside: "#b3a58f"
   };
   ctx.fillStyle = themeBg[trackDef.theme] || "#3f5a33";
   ctx.fillRect(0, 0, w, h);

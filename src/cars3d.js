@@ -1,6 +1,7 @@
 // Overdrive 3D — Sculpted Miniature RC Combat Vehicles & Sunlit Garage Turntable
-import * as THREE from "../lib/three.module.min.js?v=20261226a";
-import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226a";
+import * as THREE from "../lib/three.module.min.js?v=20261226b";
+import { getCarbonFiberTexture, getTurntableConcreteTexture } from "./textures3d.js?v=20261226b";
+import { mergeStaticMeshes, markDynamic } from "./merge3d.js?v=20261226b";
 
 // Shared geometries for low draw calls & smooth mobile/desktop FPS
 const sharedGeo = {
@@ -30,6 +31,8 @@ function addPart(parent, geo, mat, pos, scale, rot = null, cast = true, receive 
   parent.add(m);
   return m;
 }
+
+const wheelMergedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.32 });
 
 // Sculpted knobby RC rubber wheel with tread lugs & rim accent
 function createKnobbyWheel(radius, width, rimColor, knobby = true) {
@@ -84,6 +87,9 @@ function createKnobbyWheel(radius, width, rimColor, knobby = true) {
   nut.scale.set(radius * 0.38, width * 1.12, radius * 0.38);
   wheelGroup.add(nut);
 
+  // Batch tire, tread lugs, rim, rings & nut into ONE vertex-colored mesh (still spins as a unit)
+  wheelGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  mergeStaticMeshes(wheelGroup, { collapseAll: true, material: wheelMergedMat });
   return wheelGroup;
 }
 
@@ -175,6 +181,14 @@ export function createRCCarMesh(carDef) {
     wheelR = 7.0; wheelW = 5.8; wheelX = 17.2; wheelZ = 13.6; knobby = false;
   } else if (type === "trophy") {
     wheelR = 9.2; wheelW = 7.4; wheelX = 17.2; wheelZ = 15.4; knobby = true;
+  } else if (type === "viper") {
+    wheelR = 6.8; wheelW = 6.2; wheelX = 17.4; wheelZ = 13.8; knobby = false;
+  } else if (type === "kodiak") {
+    wheelR = 11.4; wheelW = 8.6; wheelX = 17.8; wheelZ = 17.6; knobby = true;
+  } else if (type === "hornet") {
+    wheelR = 7.4; wheelW = 6.0; wheelX = 18.2; wheelZ = 17.4; knobby = false;
+  } else if (type === "phantom") {
+    wheelR = 7.2; wheelW = 6.4; wheelX = 17.4; wheelZ = 14.2; knobby = false;
   }
 
   // Lower RC chassis tub & suspension A-arms
@@ -301,6 +315,154 @@ export function createRCCarMesh(carDef) {
       addPart(bodyGroup, sharedGeo.box, primaryMat, [-22.5, rideY + 11.2, sz * 12.8], [6.8, 4.2, 1.0]);
       addPart(bodyGroup, sharedGeo.box, cageMat, [-21, rideY + 8.0, sz * 6.5], [2.0, 6.2, 1.0]);
     }
+  } else if (type === "viper") {
+    // VIPER: Lime-green & carbon-fiber low-slung RC touring coupe, wide arches, swan-neck GT wing
+    const carbonMat = new THREE.MeshStandardMaterial({ map: getCarbonFiberTexture(), roughness: 0.3, metalness: 0.42 });
+    const limeGlass = stdMat("viper_glass", { color: 0x0b1a12, roughness: 0.1, metalness: 0.85 });
+    // Low wide floor pan & side skirts
+    addPart(bodyGroup, sharedGeo.box, carbonMat, [0, rideY + 1.2, 0], [52, 2.2, 25.5]);
+    // Sculpted lime lower body with tapered nose
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-1, rideY + 3.4, 0], [48, 3.6, 23.2]);
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [19, rideY + 2.8, 0], [12, 2.8, 19.5], [0, 0, -0.16]);
+    addPart(bodyGroup, sharedGeo.sphere, primaryMat, [24.5, rideY + 2.6, 0], [6, 3.2, 17]);
+    // Carbon hood with twin vents & roof
+    addPart(bodyGroup, sharedGeo.box, carbonMat, [14, rideY + 5.2, 0], [17, 0.9, 15.5], [0, 0, -0.1]);
+    for (const sz of [-1, 1]) addPart(bodyGroup, sharedGeo.box, chassisMat, [13, rideY + 5.7, sz * 4.2], [6, 0.4, 2.2]);
+    // Fastback cabin
+    addPart(bodyGroup, sharedGeo.sphere, primaryMat, [-3, rideY + 6.2, 0], [25, 8.4, 18.4]);
+    addPart(bodyGroup, sharedGeo.box, limeGlass, [5.2, rideY + 7.0, 0], [5.5, 3.6, 15.6], [0, 0, 0.62]);
+    addPart(bodyGroup, sharedGeo.box, limeGlass, [-11, rideY + 7.2, 0], [5.5, 3.2, 15.2], [0, 0, -0.55]);
+    for (const sz of [-1, 1]) addPart(bodyGroup, sharedGeo.box, limeGlass, [-3, rideY + 7.4, sz * 8.6], [13, 3.0, 0.8]);
+    // Flared wheel arches
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.sphere, primaryMat, [sx * wheelX, rideY + 3.6, sz * 11.4], [17, 6.2, 4.2]);
+    }
+    // Lime front splitter with carbon lip & canards
+    addPart(bodyGroup, sharedGeo.box, carbonMat, [26.2, rideY + 0.4, 0], [5.5, 1.2, 26.5]);
+    // Rear diffuser
+    addPart(bodyGroup, sharedGeo.box, carbonMat, [-25.5, rideY + 1.4, 0], [3.5, 2.6, 22]);
+    // Swan-neck GT wing on carbon pylons
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-23, rideY + 12.4, 0], [6.2, 1.1, 27], [0, 0, 0.08]);
+    for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.box, carbonMat, [-23, rideY + 12.2, sz * 13.6], [7.4, 4.6, 1.0]);
+      addPart(bodyGroup, sharedGeo.box, carbonMat, [-20.5, rideY + 9.4, sz * 5.5], [1.6, 6.4, 1.2], [0, 0, -0.5]);
+    }
+    // Side exhaust tips
+    for (const sz of [-1, 1]) addPart(bodyGroup, sharedGeo.cylLow, chromeMat, [-22, rideY + 3.0, sz * 7.5], [2.2, 4, 2.2], [0, 0, Math.PI / 2]);
+  } else if (type === "kodiak") {
+    // KODIAK: Lifted burnt-orange & matte-black RC desert trophy truck, long-travel shocks, roof light bar
+    const matteBlack = stdMat("kodiak_matte", { color: 0x1c1c1f, roughness: 0.82, metalness: 0.18 });
+    const lampMat = stdMat("kodiak_lamp", { color: 0xfff7d6, emissive: 0xfde68a, emissiveIntensity: 1.2, roughness: 0.15 });
+    // High chassis tub
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [0, rideY + 4.6, 0], [50, 6.4, 22.5]);
+    // Bulging fenders over big tires
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.sphere, primaryMat, [sx * wheelX, rideY + 6.2, sz * 11.6], [22, 9.5, 7.5]);
+    }
+    // Long hood with matte-black power bulge
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [15, rideY + 8.6, 0], [20, 2.6, 18.5], [0, 0, -0.06]);
+    addPart(bodyGroup, sharedGeo.box, matteBlack, [15, rideY + 10.0, 0], [13, 1.6, 8.5], [0, 0, -0.06]);
+    // Cab with black roof
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-3, rideY + 12.4, 0], [18, 8.4, 19.5]);
+    addPart(bodyGroup, sharedGeo.box, matteBlack, [-3.5, rideY + 16.8, 0], [17, 1.4, 19.8]);
+    addPart(bodyGroup, sharedGeo.box, glassMat, [5.8, rideY + 12.8, 0], [1.6, 5.8, 17.2], [0, 0, 0.28]);
+    addPart(bodyGroup, sharedGeo.box, glassMat, [-3, rideY + 12.8, 0], [14, 5.2, 20.0]);
+    // Open truck bed with black bed liner & spare tire
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-18, rideY + 8.4, 0], [13, 4.2, 21.5]);
+    addPart(bodyGroup, sharedGeo.box, matteBlack, [-18, rideY + 10.2, 0], [11, 1.0, 17.5]);
+    const spare = new THREE.Mesh(sharedGeo.cyl, stdMat("rubber_tire", { color: 0x1b1e23, roughness: 0.92, metalness: 0.05 }));
+    spare.position.set(-18, rideY + 12.6, 0);
+    spare.scale.set(9.5, 3.4, 9.5);
+    spare.castShadow = true;
+    bodyGroup.add(spare);
+    // Heavy front bumper with skid plate & winch
+    addPart(bodyGroup, sharedGeo.box, matteBlack, [26.5, rideY + 3.6, 0], [4.2, 4.6, 23]);
+    addPart(bodyGroup, sharedGeo.box, chromeMat, [27.2, rideY + 1.0, 0], [6, 1.2, 16], [0, 0, 0.25]);
+    addPart(bodyGroup, sharedGeo.cylLow, chromeMat, [28.4, rideY + 5.0, 0], [3.2, 6, 3.2], [Math.PI / 2, 0, 0]);
+    // Roof light bar with four round lamps
+    addPart(bodyGroup, sharedGeo.box, matteBlack, [4.5, rideY + 18.6, 0], [3.2, 2.2, 17]);
+    for (const sz of [-6.3, -2.1, 2.1, 6.3]) addPart(bodyGroup, sharedGeo.cylLow, lampMat, [6.2, rideY + 18.6, sz], [3.2, 0.8, 3.2], [0, 0, Math.PI / 2], false, false);
+    // Exposed long-travel rear bypass shocks
+    for (const sz of [-1, 1]) addPart(bodyGroup, sharedGeo.cylLow, chromeMat, [-19, rideY + 6.5, sz * 9.2], [1.8, 14, 1.8], [sz * 0.35, 0, 0.3]);
+  } else if (type === "hornet") {
+    // HORNET: Cobalt-blue & gold open-wheel RC formula buggy, pointed nose, halo, exposed suspension
+    const goldMat = secondaryMat;
+    const haloMat = stdMat("hornet_halo", { color: 0x111827, roughness: 0.4, metalness: 0.6 });
+    // Flat floor & narrow monocoque tub
+    addPart(bodyGroup, sharedGeo.box, haloMat, [0, rideY - 0.2, 0], [46, 1.4, 14]);
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-2, rideY + 3.0, 0], [34, 5.2, 12.5]);
+    // Pointed nose cone with gold tip
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [17, rideY + 2.4, 0], [12, 3.6, 8.5], [0, 0, -0.08]);
+    addPart(bodyGroup, sharedGeo.cone, goldMat, [26.5, rideY + 2.0, 0], [5.2, 9, 5.2], [0, 0, -Math.PI / 2]);
+    // Front wing with gold endplates
+    addPart(bodyGroup, sharedGeo.box, goldMat, [24.5, rideY + 0.6, 0], [6.5, 1.0, 33]);
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [22.8, rideY + 1.8, 0], [2.4, 1.2, 31]);
+    for (const sz of [-1, 1]) addPart(bodyGroup, sharedGeo.box, primaryMat, [24.5, rideY + 1.8, sz * 16.6], [7.5, 3.6, 1.0]);
+    // Sculpted side pods with gold intakes
+    for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.sphere, primaryMat, [-5, rideY + 3.2, sz * 7.6], [20, 5.4, 5.6]);
+      addPart(bodyGroup, sharedGeo.box, goldMat, [4.6, rideY + 3.2, sz * 7.8], [0.8, 3.4, 4.2]);
+      addPart(bodyGroup, sharedGeo.box, goldMat, [-4, rideY + 5.9, sz * 7.6], [14, 0.5, 1.6]);
+    }
+    // Gold engine spine / airbox behind cockpit
+    addPart(bodyGroup, sharedGeo.sphere, goldMat, [-11, rideY + 6.6, 0], [14, 6.5, 7.5]);
+    addPart(bodyGroup, sharedGeo.cylLow, haloMat, [-6.5, rideY + 9.4, 0], [4.2, 3.2, 4.2]);
+    // Open cockpit & driver helmet
+    addPart(bodyGroup, sharedGeo.box, haloMat, [-1, rideY + 5.6, 0], [9, 1.2, 7.5]);
+    addPart(bodyGroup, sharedGeo.sphere, goldMat, [-2.5, rideY + 7.4, 0], [5.2, 5.0, 5.0]);
+    // Protective halo hoop
+    const halo = new THREE.Mesh(sharedGeo.torus, haloMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(-1.5, rideY + 9.6, 0);
+    halo.scale.set(11, 8.5, 6);
+    halo.castShadow = true;
+    bodyGroup.add(halo);
+    addPart(bodyGroup, sharedGeo.cylLow, haloMat, [4.2, rideY + 7.6, 0], [1.3, 4.6, 1.3], [0, 0, -0.3]);
+    // Exposed suspension wishbones to the open wheels
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.cylLow, chromeMat, [sx * wheelX, rideY + 1.6, sz * 11.2], [1.1, 9.5, 1.1], [Math.PI / 2, 0, 0]);
+      addPart(bodyGroup, sharedGeo.cylLow, haloMat, [sx * (wheelX - 2.5), rideY + 3.6, sz * 11.0], [1.0, 9.0, 1.0], [Math.PI / 2, 0, sx * 0.25]);
+    }
+    // Rear wing on twin gold pylons
+    addPart(bodyGroup, sharedGeo.box, primaryMat, [-23.5, rideY + 11.2, 0], [5.6, 1.0, 25]);
+    addPart(bodyGroup, sharedGeo.box, goldMat, [-23.5, rideY + 13.2, 0], [3.2, 0.8, 25]);
+    for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.box, goldMat, [-23.5, rideY + 11.4, sz * 12.6], [7.2, 5.4, 1.0]);
+      addPart(bodyGroup, sharedGeo.box, haloMat, [-22.5, rideY + 6.6, sz * 3.2], [1.6, 8.4, 1.2]);
+    }
+  } else if (type === "phantom") {
+    // PHANTOM: Pearl-white & crimson twin-fin RC prototype, closed canopy, sculpted diffuser
+    const pearlMat = new THREE.MeshPhysicalMaterial({ color: carDef.primary, roughness: 0.18, metalness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+    const crimsonMat = secondaryMat;
+    const canopyMat = stdMat("phantom_canopy", { color: 0x3b0a14, roughness: 0.08, metalness: 0.9 });
+    // Low wide prototype floor with crimson splitter
+    addPart(bodyGroup, sharedGeo.box, chassisMat, [0, rideY + 0.6, 0], [52, 1.8, 26]);
+    addPart(bodyGroup, sharedGeo.box, crimsonMat, [25.5, rideY + 0.8, 0], [5.5, 1.2, 27.5]);
+    // Pearl body, rounded nose
+    addPart(bodyGroup, sharedGeo.box, pearlMat, [-1, rideY + 3.2, 0], [48, 4.2, 23.5]);
+    addPart(bodyGroup, sharedGeo.sphere, pearlMat, [20, rideY + 3.0, 0], [14, 4.6, 19]);
+    // Crimson center stripe running nose to tail
+    addPart(bodyGroup, sharedGeo.box, crimsonMat, [8, rideY + 5.4, 0], [32, 0.5, 4.2], [0, 0, -0.03]);
+    // Teardrop closed canopy
+    addPart(bodyGroup, sharedGeo.sphere, canopyMat, [-3, rideY + 6.4, 0], [24, 8.2, 15.5]);
+    addPart(bodyGroup, sharedGeo.sphere, pearlMat, [-12.5, rideY + 6.2, 0], [12, 5.6, 12]);
+    // Sculpted side channels / pontoons with crimson blades
+    for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.sphere, pearlMat, [-2, rideY + 3.4, sz * 11.2], [30, 5.2, 4.6]);
+      addPart(bodyGroup, sharedGeo.box, crimsonMat, [-3, rideY + 5.2, sz * 12.6], [20, 1.0, 1.0]);
+      // Wheel arch covers
+      for (const sx of [-1, 1]) addPart(bodyGroup, sharedGeo.sphere, pearlMat, [sx * wheelX, rideY + 3.8, sz * 11.8], [16, 6.0, 3.6]);
+    }
+    // Twin tall crimson fins
+    for (const sz of [-1, 1]) {
+      addPart(bodyGroup, sharedGeo.box, crimsonMat, [-19, rideY + 9.0, sz * 6.2], [13, 8.5, 1.1], [sz * 0.12, 0, -0.22]);
+      addPart(bodyGroup, sharedGeo.box, pearlMat, [-22.5, rideY + 12.4, sz * 6.6], [5, 1.2, 1.3], [sz * 0.12, 0, -0.22]);
+    }
+    // Rear deck bridge between fins & diffuser strakes
+    addPart(bodyGroup, sharedGeo.box, pearlMat, [-20, rideY + 5.6, 0], [10, 1.4, 12]);
+    for (const sz of [-8, -3, 3, 8]) addPart(bodyGroup, sharedGeo.box, crimsonMat, [-25.6, rideY + 1.8, sz], [3.2, 3.0, 0.8]);
+    // Roof scoop
+    addPart(bodyGroup, sharedGeo.box, crimsonMat, [-6, rideY + 10.4, 0], [5, 1.6, 3.4]);
   } else {
     // VOLT (trophy): Electric-violet & metallic-gold pro trophy buggy, exposed roll cage, twin roof rocket pods
     addPart(bodyGroup, sharedGeo.box, primaryMat, [4, rideY + 3.8, 0], [38, 5.4, 19.5], [0, 0, -0.05]);
@@ -336,6 +498,7 @@ export function createRCCarMesh(carDef) {
   addPart(antennaGroup, sharedGeo.cylLow, cageMat, [0, 9.5, 0], [0.65, 19, 0.65], null, false, false);
   const tipBallMat = stdMat(`ant_${carDef.primary}`, { color: carDef.primary, emissive: carDef.primary, emissiveIntensity: 0.4 });
   addPart(antennaGroup, sharedGeo.sphere, tipBallMat, [0, 19.2, 0], [1.9, 1.9, 1.9], null, false, false);
+  markDynamic(antennaGroup);
   bodyGroup.add(antennaGroup);
 
   // 4 Steerable / Spinning Knobby Wheels
@@ -352,7 +515,7 @@ export function createRCCarMesh(carDef) {
     pivot.position.set(wp.x, wheelR, wp.z);
     const wMesh = createKnobbyWheel(wheelR, wheelW, carDef.rim, knobby);
     pivot.add(wMesh);
-    root.add(pivot);
+    root.add(markDynamic(pivot));
     wheels.push(wMesh);
     if (wp.front) frontPivots.push(pivot);
   }
@@ -376,6 +539,7 @@ export function createRCCarMesh(carDef) {
     nitroGroup.add(fi);
   }
   nitroGroup.visible = false;
+  markDynamic(nitroGroup);
   bodyGroup.add(nitroGroup);
 
   // Golden Translucent Turbo Ram Shield Dome (hidden unless ramTimer > 0)
@@ -392,7 +556,11 @@ export function createRCCarMesh(carDef) {
   ramShield.position.set(0, rideY + 7, 0);
   ramShield.scale.set(66, 36, 46);
   ramShield.visible = false;
+  markDynamic(ramShield);
   bodyGroup.add(ramShield);
+
+  // Merge static body/chassis/cage/pod parts by material (brake lights keep their own animated material)
+  mergeStaticMeshes(bodyGroup);
 
   root.userData = {
     bodyGroup,

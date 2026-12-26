@@ -1,4 +1,4 @@
-// Overdrive — Cars, Weapons, Upgrades, and 6 Sunlit Miniature RC Tracks
+// Overdrive — Cars, Weapons, Upgrades, and 10 Sunlit Miniature RC Tracks
 
 export const UPGRADE_DEFS = [
   { key: "engine", name: "Brushless Engine", desc: "+Top Speed & Acceleration", costs: [150, 300, 500, 800, 1200] },
@@ -97,6 +97,66 @@ export const CARS = [
     rim: "#eab308",
     stats: { speed: 96, accel: 98, handling: 92, armor: 88, nitro: 96 },
     phys: { maxSpeed: 492, accel: 455, turnRate: 3.32, driftGrip: 0.95, maxHp: 126, mass: 1.15, nitroCharge: 1.28, length: 46, width: 31 }
+  },
+  {
+    id: "viper",
+    name: "Viper",
+    role: "Lime Carbon Touring Coupe",
+    tagline: "Low-slung lime & carbon touring coupe: highest top speed and sharp drift control.",
+    bodyType: "viper",
+    cost: 2600,
+    maxCharges: 1,
+    primary: "#84cc16",
+    secondary: "#1f242b",
+    accent: "#d9f99d",
+    rim: "#a3e635",
+    stats: { speed: 98, accel: 88, handling: 90, armor: 70, nitro: 88 },
+    phys: { maxSpeed: 505, accel: 425, turnRate: 3.18, driftGrip: 0.958, maxHp: 100, mass: 0.96, nitroCharge: 1.2, length: 47, width: 27 }
+  },
+  {
+    id: "kodiak",
+    name: "Kodiak",
+    role: "Desert Trophy Truck",
+    tagline: "Lifted burnt-orange rammer that shrugs off rough & slick patches and hits hard.",
+    bodyType: "kodiak",
+    cost: 3100,
+    maxCharges: 1,
+    primary: "#ea580c",
+    secondary: "#1c1c1f",
+    accent: "#fdba74",
+    rim: "#292524",
+    stats: { speed: 84, accel: 80, handling: 74, armor: 98, nitro: 76 },
+    phys: { maxSpeed: 462, accel: 385, turnRate: 2.80, driftGrip: 0.935, maxHp: 156, mass: 1.55, nitroCharge: 0.98, length: 50, width: 35 }
+  },
+  {
+    id: "hornet",
+    name: "Hornet",
+    role: "Open-Wheel Formula Buggy",
+    tagline: "Cobalt & gold open-wheeler: lightning launch and the tightest cornering radius.",
+    bodyType: "hornet",
+    cost: 3600,
+    maxCharges: 1,
+    primary: "#1d4ed8",
+    secondary: "#facc15",
+    accent: "#fde047",
+    rim: "#facc15",
+    stats: { speed: 90, accel: 99, handling: 99, armor: 66, nitro: 90 },
+    phys: { maxSpeed: 484, accel: 480, turnRate: 3.48, driftGrip: 0.95, maxHp: 92, mass: 0.84, nitroCharge: 1.24, length: 48, width: 32 }
+  },
+  {
+    id: "phantom",
+    name: "Phantom",
+    role: "Twin-Fin Prototype",
+    tagline: "Pearl-white & crimson pro all-rounder with the fastest nitro recharge in the field.",
+    bodyType: "phantom",
+    cost: 4200,
+    maxCharges: 1,
+    primary: "#f1f5f9",
+    secondary: "#be123c",
+    accent: "#fb7185",
+    rim: "#e11d48",
+    stats: { speed: 95, accel: 94, handling: 93, armor: 86, nitro: 100 },
+    phys: { maxSpeed: 496, accel: 445, turnRate: 3.26, driftGrip: 0.952, maxHp: 122, mass: 1.05, nitroCharge: 1.5, length: 48, width: 29 }
   }
 ];
 
@@ -155,7 +215,7 @@ export function rollRandomWeapon() {
   return "rockets";
 }
 
-// 6 Expanded Miniature Circuits — closed Catmull-Rom spline control points in world coordinates (~4700 x 3200)
+// 10 Expanded Miniature Circuits — closed Catmull-Rom spline control points in world coordinates (~4700 x 3200)
 // Each lap is ~2.1x longer than the original layouts, with distinct circuit shapes.
 export const WORLD_W = 4700;
 export const WORLD_H = 3200;
@@ -163,6 +223,7 @@ export const WORLD_H = 3200;
 export const TRACKS = [
   {
     id: "patio",
+    difficulty: "AMATEUR",
     index: 0,
     name: "Patio Hairpin",
     themeLabel: "Concrete Patio",
@@ -199,6 +260,7 @@ export const TRACKS = [
   },
   {
     id: "sandbox",
+    difficulty: "AMATEUR",
     index: 1,
     name: "Sandbox Scramble",
     themeLabel: "Backyard Dirt & Sand",
@@ -238,6 +300,7 @@ export const TRACKS = [
   },
   {
     id: "driveway",
+    difficulty: "CLUB",
     index: 2,
     name: "Driveway Derby",
     themeLabel: "Asphalt & Speed Bumps",
@@ -274,6 +337,7 @@ export const TRACKS = [
   },
   {
     id: "garage",
+    difficulty: "CLUB",
     index: 3,
     name: "Garage Gauntlet",
     themeLabel: "Concrete Shop Floor",
@@ -313,6 +377,7 @@ export const TRACKS = [
   },
   {
     id: "deck",
+    difficulty: "CLUB",
     index: 4,
     name: "Deck & Drain",
     themeLabel: "Cedar Deck & Yard",
@@ -349,6 +414,7 @@ export const TRACKS = [
   },
   {
     id: "culdesac",
+    difficulty: "CLUB",
     index: 5,
     name: "Cul-de-Sac Championship",
     themeLabel: "Golden-Hour Finale",
@@ -384,6 +450,198 @@ export const TRACKS = [
       { type: "bush", x: 4440, y: 340 },
       { type: "bush", x: 4440, y: 2920 },
       { type: "bench", x: 2350, y: 2980 }
+    ]
+  },
+  {
+    id: "greenhouse",
+    index: 6,
+    name: "Greenhouse Switchback",
+    themeLabel: "Terracotta Brick & Potting Bench",
+    theme: "greenhouse",
+    difficulty: "PRO",
+    desc: "Warm terracotta brick circuit past the potting bench, with tight double hairpins and wet-slate slick corners.",
+    roadWidth: 176,
+    laps: 3,
+    rivals: 9,
+    aiSkill: 1.0,
+    aiPace: 1.03,
+    unlockCost: 1700,
+    purse: [1500, 1000, 700, 500, 380, 300, 240, 190, 150, 120],
+    points: [
+      { x: 1127, y: 2552 }, { x: 2124, y: 2579 }, { x: 3075, y: 2552 }, { x: 3627, y: 2352 }, { x: 3809, y: 2044 }, { x: 3573, y: 1845 }, { x: 3174, y: 1881 }, { x: 2993, y: 1664 }, { x: 3319, y: 1464 }, { x: 3736, y: 1428 }, { x: 3845, y: 1138 }, { x: 3573, y: 903 }, { x: 3029, y: 848 }, { x: 2667, y: 1120 }, { x: 2259, y: 867 }, { x: 1852, y: 1120 }, { x: 1444, y: 885 }, { x: 1000, y: 1102 }, { x: 837, y: 1573 }, { x: 1000, y: 2026 }, { x: 910, y: 2352 }
+    ],
+    ramps: [
+      { t: 0.05, length: 100, power: 260 },
+      { t: 0.36, length: 95, power: 255 },
+      { t: 0.62, length: 95, power: 255 },
+      { t: 0.86, length: 100, power: 260 }
+    ],
+    crateTs: [0.04, 0.20, 0.37, 0.54, 0.71, 0.88],
+    hazards: [
+      { type: "slick", t: 0.27, offset: 18, radius: 50 },
+      { type: "slick", t: 0.33, offset: -20, radius: 50 },
+      { type: "slick", t: 0.45, offset: 16, radius: 48 },
+      { type: "slick", t: 0.70, offset: -18, radius: 46 }
+    ],
+    props: [
+      { type: "greenhouse", x: 2250, y: 1850 },
+      { type: "terracottaPot", x: 1560, y: 2330 },
+      { type: "wateringCan", x: 2560, y: 2360 },
+      { type: "shrub", x: 2980, y: 2350 },
+      { type: "terracottaPot", x: 1700, y: 1700 },
+      { type: "terracottaPot", x: 2800, y: 1750 },
+      { type: "wateringCan", x: 2050, y: 2150 },
+      { type: "hose", x: 2650, y: 2150 },
+      { type: "shrub", x: 1500, y: 2150 },
+      { type: "shrub", x: 3100, y: 2150 },
+      { type: "bench", x: 2350, y: 380 },
+      { type: "terracottaPot", x: 4440, y: 2920 },
+      { type: "shrub", x: 260, y: 2920 }
+    ]
+  },
+  {
+    id: "poolside",
+    index: 7,
+    name: "Poolside Chicane",
+    themeLabel: "Travertine Pool Deck",
+    theme: "poolside",
+    difficulty: "PRO",
+    desc: "Sunlit travertine pool-deck speedway with fast S-chicanes, turquoise water-edge borders, and double jump ramps.",
+    roadWidth: 172,
+    laps: 3,
+    rivals: 9,
+    aiSkill: 1.0,
+    aiPace: 1.05,
+    unlockCost: 2200,
+    purse: [1800, 1200, 840, 600, 460, 360, 290, 230, 180, 140],
+    points: [
+      { x: 1072, y: 2590 }, { x: 2019, y: 2609 }, { x: 2871, y: 2590 }, { x: 3249, y: 2400 }, { x: 3107, y: 2154 }, { x: 3439, y: 1984 }, { x: 3817, y: 2041 }, { x: 3969, y: 1757 }, { x: 3817, y: 1473 }, { x: 3439, y: 1511 }, { x: 3249, y: 1265 }, { x: 3533, y: 1037 }, { x: 3817, y: 905 }, { x: 3439, y: 753 }, { x: 2776, y: 810 }, { x: 2303, y: 1037 }, { x: 1829, y: 791 }, { x: 1261, y: 848 }, { x: 883, y: 1132 }, { x: 788, y: 1605 }, { x: 940, y: 2079 }, { x: 845, y: 2400 }
+    ],
+    ramps: [
+      { t: 0.07, length: 100, power: 265 },
+      { t: 0.13, length: 100, power: 265 },
+      { t: 0.50, length: 95, power: 255 },
+      { t: 0.80, length: 100, power: 260 },
+      { t: 0.86, length: 100, power: 260 }
+    ],
+    crateTs: [0.03, 0.21, 0.38, 0.55, 0.72, 0.90],
+    hazards: [
+      { type: "slick", t: 0.30, offset: -22, radius: 48 },
+      { type: "slick", t: 0.42, offset: 22, radius: 48 },
+      { type: "gravel", t: 0.64, offset: 40, radius: 44 },
+      { type: "slick", t: 0.74, offset: -18, radius: 46 }
+    ],
+    props: [
+      { type: "pool", x: 2300, y: 1800 },
+      { type: "umbrella", x: 1700, y: 1650 },
+      { type: "umbrella", x: 1560, y: 2330 },
+      { type: "lounger", x: 2560, y: 2360 },
+      { type: "poolRing", x: 2980, y: 2370 },
+      { type: "umbrella", x: 2950, y: 1650 },
+      { type: "lounger", x: 1850, y: 2050 },
+      { type: "lounger", x: 2800, y: 2050 },
+      { type: "poolRing", x: 2300, y: 2200 },
+      { type: "beachBall", x: 2100, y: 1450 },
+      { type: "beachBall", x: 2600, y: 2300 },
+      { type: "bush", x: 260, y: 2920 },
+      { type: "bush", x: 4440, y: 2920 }
+    ]
+  },
+  {
+    id: "workshop",
+    index: 8,
+    name: "Workshop Overpass",
+    themeLabel: "Workbench & Loft Planks",
+    theme: "workshop",
+    difficulty: "PRO",
+    desc: "Warm woodgrain workbench circuit with sawdust drift zones, tight C-clamp chicanes, and narrow plank straightaways.",
+    roadWidth: 168,
+    laps: 3,
+    rivals: 9,
+    aiSkill: 1.0,
+    aiPace: 1.06,
+    unlockCost: 2800,
+    purse: [2100, 1400, 980, 700, 540, 420, 340, 270, 210, 160],
+    points: [
+      { x: 1014, y: 2650 }, { x: 2103, y: 2670 }, { x: 3092, y: 2650 }, { x: 3686, y: 2472 }, { x: 3884, y: 2136 }, { x: 3548, y: 1957 }, { x: 3865, y: 1740 }, { x: 3548, y: 1522 }, { x: 3884, y: 1304 }, { x: 3686, y: 1007 }, { x: 3191, y: 868 }, { x: 2795, y: 1126 }, { x: 2399, y: 868 }, { x: 2004, y: 1126 }, { x: 1608, y: 888 }, { x: 1113, y: 809 }, { x: 776, y: 1106 }, { x: 915, y: 1502 }, { x: 697, y: 1898 }, { x: 855, y: 2294 }, { x: 776, y: 2512 }
+    ],
+    ramps: [
+      { t: 0.06, length: 105, power: 260 },
+      { t: 0.30, length: 95, power: 255 },
+      { t: 0.58, length: 105, power: 260 },
+      { t: 0.84, length: 95, power: 255 }
+    ],
+    crateTs: [0.04, 0.19, 0.36, 0.52, 0.69, 0.87],
+    hazards: [
+      { type: "sawdust", t: 0.24, offset: 0, radius: 56 },
+      { type: "sawdust", t: 0.40, offset: -14, radius: 52 },
+      { type: "sawdust", t: 0.66, offset: 14, radius: 54 },
+      { type: "sawdust", t: 0.78, offset: 0, radius: 52 }
+    ],
+    props: [
+      { type: "toolbox", x: 2300, y: 1800 },
+      { type: "paintCans", x: 1560, y: 2360 },
+      { type: "cClamp", x: 2560, y: 2380 },
+      { type: "woodBlocks", x: 2980, y: 2380 },
+      { type: "paintCans", x: 1750, y: 1700 },
+      { type: "paintCans", x: 2900, y: 1700 },
+      { type: "woodBlocks", x: 2000, y: 2150 },
+      { type: "woodBlocks", x: 2700, y: 2150 },
+      { type: "cClamp", x: 1500, y: 2050 },
+      { type: "cClamp", x: 3150, y: 2050 },
+      { type: "crateStack", x: 4440, y: 340 },
+      { type: "toolbox", x: 260, y: 2920 }
+    ]
+  },
+  {
+    id: "hillside",
+    index: 9,
+    name: "Hillside Grand Prix",
+    themeLabel: "Terraced Stone & Backyard",
+    theme: "hillside",
+    difficulty: "MASTER",
+    desc: "The longest, twistiest terraced stone-wall endurance circuit: rapid ramp chains, blind apexes, and split-width hairpins.",
+    roadWidth: 166,
+    laps: 3,
+    rivals: 9,
+    aiSkill: 1.0,
+    aiPace: 1.08,
+    unlockCost: 3500,
+    purse: [2600, 1750, 1200, 860, 660, 520, 420, 330, 260, 200],
+    points: [
+      { x: 1107, y: 2558 }, { x: 1948, y: 2594 }, { x: 2752, y: 2558 }, { x: 3199, y: 2380 }, { x: 3021, y: 2147 }, { x: 3378, y: 2004 }, { x: 3790, y: 2058 }, { x: 3933, y: 1772 }, { x: 3700, y: 1557 }, { x: 3325, y: 1611 }, { x: 3164, y: 1396 }, { x: 3468, y: 1199 }, { x: 3807, y: 1128 }, { x: 3736, y: 877 }, { x: 3289, y: 806 }, { x: 2931, y: 1038 }, { x: 2574, y: 824 }, { x: 2180, y: 1038 }, { x: 1822, y: 824 }, { x: 1411, y: 877 }, { x: 1054, y: 1074 }, { x: 1179, y: 1396 }, { x: 893, y: 1646 }, { x: 1107, y: 1932 }, { x: 875, y: 2201 }, { x: 928, y: 2433 }
+    ],
+    ramps: [
+      { t: 0.05, length: 95, power: 265 },
+      { t: 0.10, length: 95, power: 265 },
+      { t: 0.15, length: 95, power: 265 },
+      { t: 0.44, length: 95, power: 260 },
+      { t: 0.49, length: 95, power: 260 },
+      { t: 0.76, length: 95, power: 260 },
+      { t: 0.81, length: 95, power: 260 }
+    ],
+    crateTs: [0.03, 0.20, 0.35, 0.52, 0.68, 0.86],
+    hazards: [
+      { type: "gravel", t: 0.26, offset: 36, radius: 46 },
+      { type: "gravel", t: 0.38, offset: -36, radius: 46 },
+      { type: "gravel", t: 0.57, offset: 34, radius: 44 },
+      { type: "slick", t: 0.70, offset: -12, radius: 44 },
+      { type: "gravel", t: 0.90, offset: -34, radius: 44 }
+    ],
+    props: [
+      { type: "stoneWall", x: 2350, y: 1700 },
+      { type: "lantern", x: 1800, y: 1650 },
+      { type: "lantern", x: 1560, y: 2330 },
+      { type: "pine", x: 2560, y: 2330 },
+      { type: "flag", x: 2980, y: 2330 },
+      { type: "lantern", x: 2900, y: 1650 },
+      { type: "pine", x: 1600, y: 2050 },
+      { type: "pine", x: 3050, y: 1880 },
+      { type: "pine", x: 2350, y: 2200 },
+      { type: "champArch", x: 2350, y: 2900 },
+      { type: "flag", x: 2050, y: 2900 },
+      { type: "flag", x: 2650, y: 2900 },
+      { type: "stoneWall", x: 4440, y: 360 }
     ]
   }
 ];

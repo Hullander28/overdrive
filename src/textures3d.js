@@ -1,5 +1,5 @@
 // Overdrive 3D — Procedural Sunlit PBR-Style Textures (Albedo + Bump)
-import * as THREE from "../lib/three.module.min.js?v=20261226a";
+import * as THREE from "../lib/three.module.min.js?v=20261226b";
 
 const cache = new Map();
 
@@ -487,4 +487,167 @@ export function getTurntableConcreteTexture() {
   const tex = finishTex(c, 1, 1, true);
   cache.set("turntable", tex);
   return tex;
+}
+
+// 12. Warm Terracotta Brick Pavers (Track 7 Greenhouse Switchback)
+export function getTerracottaBrickTexture(repX = 1, repY = 1) {
+  const key = "terracotta_" + repX + "_" + repY;
+  if (cache.has(key)) return cache.get(key);
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext("2d");
+  const bump = makeCanvas(512, 512);
+  const bctx = bump.getContext("2d");
+  const rand = seededRand(1201);
+  ctx.fillStyle = "#7a3b24";
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = "#404040";
+  bctx.fillRect(0, 0, 512, 512);
+  const bw = 64, bh = 32;
+  for (let row = 0; row < 16; row++) {
+    const off = (row % 2) * bw * 0.5;
+    for (let col = -1; col < 9; col++) {
+      const x = col * bw + off, y = row * bh;
+      const t = Math.floor((rand() - 0.5) * 36);
+      ctx.fillStyle = "rgb(" + (184 + t) + "," + (92 + Math.floor(t * 0.6)) + "," + (58 + Math.floor(t * 0.4)) + ")";
+      ctx.fillRect(x + 3, y + 3, bw - 6, bh - 6);
+      const bv = 170 + Math.floor(rand() * 50);
+      bctx.fillStyle = "rgb(" + bv + "," + bv + "," + bv + ")";
+      bctx.fillRect(x + 3, y + 3, bw - 6, bh - 6);
+    }
+  }
+  for (let i = 0; i < 3000; i++) {
+    ctx.fillStyle = rand() > 0.5 ? "rgba(255,220,180,0.14)" : "rgba(70,30,18,0.16)";
+    ctx.fillRect(rand() * 512, rand() * 512, 2, 2);
+  }
+  const pair = { map: finishTex(c, repX, repY, true), bumpMap: finishTex(bump, repX, repY, false) };
+  cache.set(key, pair);
+  return pair;
+}
+
+// 13. Sunlit Travertine Pool Deck (Track 8 Poolside Chicane)
+export function getTravertineTexture(repX = 1, repY = 1) {
+  const key = "travertine_" + repX + "_" + repY;
+  if (cache.has(key)) return cache.get(key);
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext("2d");
+  const bump = makeCanvas(512, 512);
+  const bctx = bump.getContext("2d");
+  const rand = seededRand(1301);
+  ctx.fillStyle = "#b9a98c";
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = "#707070";
+  bctx.fillRect(0, 0, 512, 512);
+  const tile = 128;
+  for (let gy = 0; gy < 4; gy++) {
+    for (let gx = 0; gx < 4; gx++) {
+      const t = Math.floor((rand() - 0.5) * 16);
+      ctx.fillStyle = "rgb(" + (226 + t) + "," + (212 + t) + "," + (184 + t) + ")";
+      ctx.fillRect(gx * tile + 3, gy * tile + 3, tile - 6, tile - 6);
+      bctx.fillStyle = "#c8c8c8";
+      bctx.fillRect(gx * tile + 3, gy * tile + 3, tile - 6, tile - 6);
+    }
+  }
+  // Travertine pits & veins
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    ctx.fillStyle = "rgba(150,128,96," + (0.12 + rand() * 0.22).toFixed(2) + ")";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2 + rand() * 7, 1 + rand() * 2.5, rand() * 3, 0, Math.PI * 2);
+    ctx.fill();
+    bctx.fillStyle = "#8a8a8a";
+    bctx.fillRect(x, y, 3, 2);
+  }
+  const pair = { map: finishTex(c, repX, repY, true), bumpMap: finishTex(bump, repX, repY, false) };
+  cache.set(key, pair);
+  return pair;
+}
+
+// 14. Warm Workbench Woodgrain Planks (Track 9 Workshop Overpass)
+export function getWorkbenchTexture(repX = 1, repY = 1) {
+  const key = "workbench_" + repX + "_" + repY;
+  if (cache.has(key)) return cache.get(key);
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext("2d");
+  const bump = makeCanvas(512, 512);
+  const bctx = bump.getContext("2d");
+  const rand = seededRand(1401);
+  const plankH = 85;
+  for (let p = 0; p < 7; p++) {
+    const y0 = p * plankH;
+    const t = Math.floor((rand() - 0.5) * 22);
+    ctx.fillStyle = "rgb(" + (206 + t) + "," + (160 + t) + "," + (104 + Math.floor(t * 0.6)) + ")";
+    ctx.fillRect(0, y0, 512, plankH - 3);
+    bctx.fillStyle = "#c0c0c0";
+    bctx.fillRect(0, y0, 512, plankH - 3);
+    for (let sIdx = 0; sIdx < 60; sIdx++) {
+      const sy = y0 + 3 + rand() * (plankH - 9);
+      ctx.strokeStyle = rand() > 0.5 ? "rgba(120,76,36,0.22)" : "rgba(244,214,160,0.2)";
+      ctx.lineWidth = 1 + rand() * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      ctx.bezierCurveTo(170, sy + (rand() - 0.5) * 6, 340, sy + (rand() - 0.5) * 6, 512, sy);
+      ctx.stroke();
+    }
+    // Knots
+    for (let k = 0; k < 2; k++) {
+      const kx = rand() * 512, ky = y0 + 12 + rand() * (plankH - 26);
+      ctx.strokeStyle = "rgba(96,58,26,0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(kx, ky, 9, 5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(kx, ky, 4, 2, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = "#5a3a1e";
+    ctx.fillRect(0, y0 + plankH - 3, 512, 3);
+    bctx.fillStyle = "#202020";
+    bctx.fillRect(0, y0 + plankH - 3, 512, 4);
+  }
+  const pair = { map: finishTex(c, repX, repY, true), bumpMap: finishTex(bump, repX, repY, false) };
+  cache.set(key, pair);
+  return pair;
+}
+
+// 15. Packed Hillside Gravel & Flagstone Path (Track 10 Hillside Grand Prix)
+export function getHillsidePathTexture(repX = 1, repY = 1) {
+  const key = "hillside_" + repX + "_" + repY;
+  if (cache.has(key)) return cache.get(key);
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext("2d");
+  const bump = makeCanvas(512, 512);
+  const bctx = bump.getContext("2d");
+  const rand = seededRand(1501);
+  ctx.fillStyle = "#b3a58f";
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = "#909090";
+  bctx.fillRect(0, 0, 512, 512);
+  // Irregular flagstones
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * 512, y = rand() * 512, r = 26 + rand() * 34;
+    const t = Math.floor((rand() - 0.5) * 40);
+    ctx.fillStyle = "rgb(" + (176 + t) + "," + (168 + t) + "," + (152 + t) + ")";
+    ctx.beginPath();
+    const sides = 6 + Math.floor(rand() * 3);
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      const rr = r * (0.8 + rand() * 0.3);
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.8;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(90,82,70,0.45)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    bctx.fillStyle = "#d0d0d0";
+    bctx.fill();
+  }
+  for (let i = 0; i < 5000; i++) {
+    const v = 110 + Math.floor(rand() * 110);
+    ctx.fillStyle = rand() > 0.5 ? "rgba(240,232,214,0.25)" : "rgba(80,72,60,0.22)";
+    ctx.fillRect(rand() * 512, rand() * 512, 2, 2);
+    bctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+    bctx.fillRect(rand() * 512, rand() * 512, 2, 2);
+  }
+  const pair = { map: finishTex(c, repX, repY, true), bumpMap: finishTex(bump, repX, repY, false) };
+  cache.set(key, pair);
+  return pair;
 }

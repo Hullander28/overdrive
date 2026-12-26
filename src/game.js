@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226a";
-import { Renderer3D } from "./renderer3d.js?v=20261226a";
-import { audio } from "./audio.js?v=20261226a";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226b";
+import { Renderer3D } from "./renderer3d.js?v=20261226b";
+import { audio } from "./audio.js?v=20261226b";
 
 const SPLINE_SAMPLES = 560;
 
@@ -290,9 +290,32 @@ export class OverdriveGame {
       }
     }
 
-    // Build grid: player + rivals
-    const totalCars = 1 + trackDef.rivals;
+    // Build grid: full 10-car field (player + 9 AI) so every RC rig in the roster races.
+    // 2-wide x 5 staggered rows placed by arc length behind the start/finish line.
+    const totalCars = CARS.length;
     const rivalPool = CARS.filter((c) => c.id !== playerCarDef.id);
+    const samples = this.geo.samples;
+    const cum = [0];
+    for (let i = 1; i <= SPLINE_SAMPLES; i++) {
+      const a = samples[i - 1];
+      const b = samples[i % SPLINE_SAMPLES];
+      cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
+    }
+    const lapLen = cum[SPLINE_SAMPLES];
+    const idxAtDistBehind = (dist) => {
+      const target = ((lapLen - dist) % lapLen + lapLen) % lapLen;
+      let lo = 0, hi = SPLINE_SAMPLES;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] < target) lo = mid + 1; else hi = mid;
+      }
+      return lo % SPLINE_SAMPLES;
+    };
+    const halfRoad = trackDef.roadWidth * 0.5;
+    const laneOff = Math.min(36, halfRoad - 30);
+    const rowGap = 84;
+    const firstRowBack = 78;
+    const laneSpread = [-0.62, -0.31, 0, 0.31, 0.62, -0.46, 0.46, -0.16, 0.16];
     this.cars = [];
     for (let i = 0; i < totalCars; i++) {
       const isPlayer = !isAttract && i === 0;
@@ -300,10 +323,11 @@ export class OverdriveGame {
       const upg = isPlayer ? (allUpgrades[def.id] || {}) : {};
       const phys = getEffectiveCarPhys(def, upg);
 
-      // Grid position slightly behind start line
-      const gridIdx = (SPLINE_SAMPLES - 4 - Math.floor(i / 2) * 5 + SPLINE_SAMPLES) % SPLINE_SAMPLES;
-      const s = this.geo.samples[gridIdx];
-      const lane = (i % 2 === 0 ? -1 : 1) * 34;
+      const row = Math.floor(i / 2);
+      const stagger = (i % 2 === 1) ? 26 : 0;
+      const gridIdx = idxAtDistBehind(firstRowBack + row * rowGap + stagger);
+      const s = samples[gridIdx];
+      const lane = (i % 2 === 0 ? -1 : 1) * laneOff;
 
       const car = {
         id: i,
@@ -334,7 +358,10 @@ export class OverdriveGame {
         stunTimer: 0,
         spinDir: 1,
         rampCooldown: 0,
-        aiLane: (Math.random() - 0.5) * 70,
+        aiLane: laneSpread[(i - 1 + laneSpread.length) % laneSpread.length] * Math.max(20, halfRoad - 34),
+        aiLaneBase: laneSpread[(i - 1 + laneSpread.length) % laneSpread.length] * Math.max(20, halfRoad - 34),
+        aiStuckTime: 0,
+        aiRecover: 0,
         aiFireCooldown: 1.5 + Math.random() * 2.5,
         // Lap / checkpoint tracking
         lap: 1,
@@ -620,16 +647,49 @@ export class OverdriveGame {
 
   _readAIControls(car) {
     const samples = this.geo.samples;
-    const lookAhead = 11;
+    const dt = 1 / 60;
+    const speed = Math.hypot(car.vx, car.vy);
+    const pro = (this.trackDef.aiPace || 1) > 1;
+
+    // Look further ahead at speed, shorter in tight corners so hairpins are tracked closely
+    const lookAhead = Math.max(8, Math.min(16, Math.round(8 + speed / 60)));
     const targetIdx = (car.nearestIdx + lookAhead) % SPLINE_SAMPLES;
     const s = samples[targetIdx];
+
+    // Corner severity ahead: heading change over the next ~30 samples
+    const a0 = samples[(car.nearestIdx + 2) % SPLINE_SAMPLES].angle;
+    const a1 = samples[(car.nearestIdx + 30) % SPLINE_SAMPLES].angle;
+    const bend = Math.abs(wrapAngle(a1 - a0));
+
+    // Racing line: spread lanes, and on corners drift toward the inside apex
+    let lane = car.aiLaneBase || 0;
+    if (bend > 0.35) {
+      const turnSign = Math.sign(wrapAngle(a1 - a0));
+      lane = lane * 0.45 + turnSign * Math.min(26, this.trackDef.roadWidth * 0.14) * (pro ? 1 : 0.7);
+    }
+    // Avoid clumping: if a rival is just ahead in the same lane, offset sideways
+    for (const o of this.cars) {
+      if (o === car) continue;
+      const dx = o.x - car.x, dy = o.y - car.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 70 && d > 1) {
+        const ahead = dx * Math.cos(car.angle) + dy * Math.sin(car.angle);
+        if (ahead > 0) {
+          const side = dx * -Math.sin(car.angle) + dy * Math.cos(car.angle);
+          lane += (side >= 0 ? -1 : 1) * 22;
+        }
+      }
+    }
+    const laneLimit = this.trackDef.roadWidth * 0.5 - 30;
+    lane = Math.max(-laneLimit, Math.min(laneLimit, lane));
+    car.aiLane += (lane - car.aiLane) * 0.06;
 
     let tx = s.x + s.nx * car.aiLane;
     let ty = s.y + s.ny * car.aiLane;
 
-    // Steer toward nearby active crate if unarmed
+    // Steer toward nearby active crate if unarmed (less greedy on Pro tracks so lines stay clean)
     if (!car.weapon) {
-      let bestDist = 230;
+      let bestDist = pro ? 170 : 230;
       for (const cr of this.crates) {
         if (!cr.active) continue;
         const d = Math.hypot(cr.x - car.x, cr.y - car.y);
@@ -645,23 +705,68 @@ export class OverdriveGame {
     }
 
     const desired = Math.atan2(ty - car.y, tx - car.x);
-    const diff = wrapAngle(desired - car.angle);
-    const steer = Math.max(-1, Math.min(1, diff * 2.2));
+    let diff = wrapAngle(desired - car.angle);
+    let steer = Math.max(-1, Math.min(1, diff * 2.2));
     const sharpTurn = Math.abs(diff) > 0.42;
-    const speed = Math.hypot(car.vx, car.vy);
     const drift = sharpTurn && speed > 210;
-    const nitro = !sharpTurn && car.nitro > 55 && Math.random() < 0.04;
+    const nitro = !sharpTurn && bend < 0.25 && car.nitro > 55 && Math.random() < (pro ? 0.06 : 0.04);
 
-    // Gentle rubber-banding relative to player
-    let skill = this.trackDef.aiSkill;
-    if (this.player && !this.player.finished && this.mode === "racing") {
-      const gap = car.progress - this.player.progress;
-      if (gap > 0.35) skill *= 0.90;
-      else if (gap < -0.35) skill *= 1.07;
+    // Corner speed management: lift / brake for tight bends so AI doesn't plow into hairpin walls
+    let brake = 0;
+    let cornerGas = 1;
+    if (bend > 0.55 && speed > 250) {
+      cornerGas = Math.max(0.45, 1 - (bend - 0.55) * 0.9);
+      if (bend > 1.0 && speed > 330) brake = 0.55;
     }
 
+    // Stuck recovery: reverse briefly and steer back toward the racing line
+    // Jam breaker: AI that stops making spline progress (pile-ups, oil re-spins in a pack)
+    // gets a short escape: stun cleared, pushed along the track direction.
+    if (this.mode === "racing" || this.mode === "attract") {
+      if (typeof car.aiLastProgress !== "number") { car.aiLastProgress = car.progress; car.aiNoProgress = 0; }
+      if (car.progress > car.aiLastProgress + 0.004) {
+        car.aiLastProgress = car.progress;
+        car.aiNoProgress = 0;
+      } else {
+        car.aiNoProgress += dt;
+      }
+      if (car.aiNoProgress > 2.2) {
+        car.aiNoProgress = 0;
+        car.aiLastProgress = car.progress;
+        car.stunTimer = 0;
+        const ns = samples[car.nearestIdx];
+        car.angle = ns.angle;
+        // Nudge toward the center line and launch forward along the tangent
+        car.x += (ns.x - car.x) * 0.35;
+        car.y += (ns.y - car.y) * 0.35;
+        car.vx = ns.tx * 190;
+        car.vy = ns.ty * 190;
+      }
+      if (speed < 28 && car.stunTimer <= 0) car.aiStuckTime = (car.aiStuckTime || 0) + dt;
+      else car.aiStuckTime = Math.max(0, (car.aiStuckTime || 0) - dt * 2);
+      if (car.aiStuckTime > 1.1 && !(car.aiRecover > 0)) {
+        car.aiRecover = 0.55;
+        car.aiStuckTime = 0;
+      }
+    }
+    if (car.aiRecover > 0) {
+      car.aiRecover -= dt;
+      const ns = samples[car.nearestIdx];
+      const toCenter = wrapAngle(ns.angle - car.angle);
+      return { gas: 0, brake: 1, steer: Math.max(-1, Math.min(1, -toCenter * 2)), drift: false, nitro: false };
+    }
+
+    // Pace: Pro/Master tracks push harder (aiPace), gentle rubber-banding relative to player
+    let skill = this.trackDef.aiSkill * (this.trackDef.aiPace || 1);
+    if (this.player && !this.player.finished && this.mode === "racing") {
+      const gap = car.progress - this.player.progress;
+      if (gap > 0.35) skill *= pro ? 0.95 : 0.90;
+      else if (gap < -0.35) skill *= 1.07;
+    }
+    skill *= cornerGas;
+
     // Opportunistic AI weapon firing
-    car.aiFireCooldown -= 1 / 60;
+    car.aiFireCooldown -= dt;
     if (car.weapon && car.aiFireCooldown <= 0 && this.mode === "racing") {
       const hasRivalNear = this.cars.some((o) => o !== car && Math.hypot(o.x - car.x, o.y - car.y) < 320);
       if (hasRivalNear) {
@@ -670,7 +775,7 @@ export class OverdriveGame {
       }
     }
 
-    return { gas: Math.min(1.05, skill), brake: 0, steer, drift, nitro };
+    return { gas: Math.min(pro ? 1.12 : 1.05, skill), brake, steer, drift, nitro };
   }
 
   firePlayerWeapon() {
@@ -1238,6 +1343,32 @@ export class OverdriveGame {
             car.vx *= 0.96;
             car.vy *= 0.96;
             if (Math.random() < 0.3) this._spawnParticles(car.x, car.y, "#bae6fd", 1, 70);
+          } else if (h.type === "slick") {
+            // Wet slate: tires lose lateral grip and the car slides wide
+            const resist = car.def.id === "kodiak" ? 0.45 : 1;
+            car.vx *= 1 - 0.012 * resist;
+            car.vy *= 1 - 0.012 * resist;
+            const fx = Math.cos(car.angle), fy = Math.sin(car.angle);
+            const lat = car.vx * -fy + car.vy * fx;
+            car.vx += (-fy) * lat * 0.035 * resist;
+            car.vy += fx * lat * 0.035 * resist;
+            if (Math.random() < 0.25) this._spawnParticles(car.x, car.y, "#bae6fd", 1, 60);
+          } else if (h.type === "sawdust") {
+            // Sawdust drift zone: loose surface, slides easily and scrubs a little speed
+            const resist = car.def.id === "kodiak" ? 0.4 : 1;
+            car.vx *= 1 - 0.018 * resist;
+            car.vy *= 1 - 0.018 * resist;
+            const fx = Math.cos(car.angle), fy = Math.sin(car.angle);
+            const lat = car.vx * -fy + car.vy * fx;
+            car.vx += (-fy) * lat * 0.03 * resist;
+            car.vy += fx * lat * 0.03 * resist;
+            if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#f1d9a0", 1, 60);
+          } else if (h.type === "gravel") {
+            // Gravel shoulder: slows the car noticeably
+            const resist = car.def.id === "kodiak" ? 0.35 : 1;
+            car.vx *= 1 - 0.035 * resist;
+            car.vy *= 1 - 0.035 * resist;
+            if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#a8a29e", 1, 70);
           } else if (h.type === "oil" && car.stunTimer <= 0) {
             car.stunTimer = 0.85;
             car.spinDir = Math.random() > 0.5 ? 1 : -1;

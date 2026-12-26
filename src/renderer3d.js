@@ -1,5 +1,5 @@
 // Overdrive 3D — Sunlit Miniature RC Diorama WebGL Renderer (Three.js)
-import * as THREE from "../lib/three.module.min.js?v=20261226a";
+import * as THREE from "../lib/three.module.min.js?v=20261226b";
 import {
   getGrassTexture,
   getPatioConcreteTexture,
@@ -10,10 +10,15 @@ import {
   getPlywoodTexture,
   getHazardStripeTexture,
   getCheckeredChalkTexture,
-} from "./textures3d.js?v=20261226a";
-import { createRCCarMesh } from "./cars3d.js?v=20261226a";
+  getTerracottaBrickTexture,
+  getTravertineTexture,
+  getWorkbenchTexture,
+  getHillsidePathTexture,
+} from "./textures3d.js?v=20261226b";
+import { createRCCarMesh } from "./cars3d.js?v=20261226b";
 
-import { WORLD_W, WORLD_H } from "./data.js?v=20261226a";
+import { WORLD_W, WORLD_H } from "./data.js?v=20261226b";
+import { mergeStaticMeshes } from "./merge3d.js?v=20261226b";
 
 const sharedGeo = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -24,8 +29,14 @@ const sharedGeo = {
   plane: new THREE.PlaneGeometry(1, 1),
 };
 
+const stdCache = new Map();
 function makeStd(color, roughness = 0.7, metalness = 0.1, extra = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  // Cached so repeated props (cones, fence posts, shrubs...) share materials and can be batched
+  const key = `${color}|${roughness}|${metalness}|${JSON.stringify(extra)}`;
+  if (stdCache.has(key)) return stdCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  stdCache.set(key, m);
+  return m;
 }
 
 // Build closed road ribbon BufferGeometry from spline samples
@@ -477,6 +488,219 @@ function createPropMesh(prop) {
       leg.castShadow = true;
       g.add(leg);
     }
+  } else if (prop.type === "terracottaPot") {
+    const potMat = makeStd(0xc2643a, 0.8);
+    const dirtMat = makeStd(0x3f2a1a, 0.95);
+    const leafMat = makeStd(0x3f8a2e, 0.78);
+    const flowerMat = makeStd(0xf472b6, 0.6);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(20, 14, 30, 16), potMat);
+    pot.position.y = 15; pot.castShadow = true; pot.receiveShadow = true; g.add(pot);
+    const rim = new THREE.Mesh(sharedGeo.cyl, potMat);
+    rim.position.y = 30; rim.scale.set(46, 6, 46); rim.castShadow = true; g.add(rim);
+    const dirt = new THREE.Mesh(sharedGeo.cyl, dirtMat);
+    dirt.position.y = 31; dirt.scale.set(38, 2, 38); g.add(dirt);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const lf = new THREE.Mesh(sharedGeo.sphere, leafMat);
+      lf.position.set(Math.cos(a) * 10, 40 + (i % 2) * 7, Math.sin(a) * 10);
+      lf.scale.set(16, 22, 16); lf.castShadow = true; g.add(lf);
+    }
+    const fl = new THREE.Mesh(sharedGeo.sphere, flowerMat);
+    fl.position.set(0, 52, 0); fl.scale.set(10, 8, 10); g.add(fl);
+  } else if (prop.type === "shrub") {
+    const leafA = makeStd(0x2f7a2a, 0.84);
+    const leafB = makeStd(0x4f9a36, 0.8);
+    [[0, 20, 0, 44], [-18, 14, 10, 30], [17, 15, -9, 32], [6, 30, 8, 26], [-8, 28, -10, 24]].forEach(([x, y, z, s], i) => {
+      const m = new THREE.Mesh(sharedGeo.sphere, i % 2 ? leafA : leafB);
+      m.position.set(x, y, z); m.scale.set(s, s * 0.9, s); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    });
+  } else if (prop.type === "greenhouse") {
+    // Miniature glass greenhouse with white frame, pitched roof & leafy plants inside
+    const frameMat = makeStd(0xf1f5f0, 0.45, 0.1);
+    const glassMat = makeStd(0xbfe3ea, 0.08, 0.2, { transparent: true, opacity: 0.42 });
+    const baseMat = makeStd(0x9a5a38, 0.85);
+    const leafMat = makeStd(0x3f8a2e, 0.8);
+    const W = 190, D = 120, H = 80;
+    const base = new THREE.Mesh(sharedGeo.box, baseMat);
+    base.position.y = 6; base.scale.set(W + 10, 12, D + 10); base.castShadow = true; base.receiveShadow = true; g.add(base);
+    const glass = new THREE.Mesh(sharedGeo.box, glassMat);
+    glass.position.y = 12 + H / 2; glass.scale.set(W, H, D); g.add(glass);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(sharedGeo.box, frameMat);
+      post.position.set(sx * W / 2, 12 + H / 2, sz * D / 2); post.scale.set(5, H, 5); post.castShadow = true; g.add(post);
+    }
+    for (const yy of [14, 12 + H]) for (const sz of [-1, 1]) {
+      const rail = new THREE.Mesh(sharedGeo.box, frameMat);
+      rail.position.set(0, yy, sz * D / 2); rail.scale.set(W, 4, 4); g.add(rail);
+    }
+    for (const sx of [-1, 0, 1]) {
+      const mull = new THREE.Mesh(sharedGeo.box, frameMat);
+      mull.position.set(sx * W / 4, 12 + H / 2, D / 2); mull.scale.set(3.5, H, 3.5); g.add(mull);
+    }
+    // Pitched glass roof
+    for (const sz of [-1, 1]) {
+      const roof = new THREE.Mesh(sharedGeo.box, glassMat);
+      roof.position.set(0, 12 + H + 20, sz * D / 4);
+      roof.rotation.x = sz * 0.58;
+      roof.scale.set(W + 6, 3, D * 0.6);
+      g.add(roof);
+      const rib = new THREE.Mesh(sharedGeo.box, frameMat);
+      rib.position.set(0, 12 + H + 21, sz * D / 4);
+      rib.rotation.x = sz * 0.58;
+      rib.scale.set(W + 8, 4, 4);
+      g.add(rib);
+    }
+    const ridge = new THREE.Mesh(sharedGeo.box, frameMat);
+    ridge.position.set(0, 12 + H + 40, 0); ridge.scale.set(W + 8, 5, 5); ridge.castShadow = true; g.add(ridge);
+    for (const px of [-55, 0, 55]) {
+      const plant = new THREE.Mesh(sharedGeo.sphere, leafMat);
+      plant.position.set(px, 34, 0); plant.scale.set(34, 40, 34); g.add(plant);
+    }
+  } else if (prop.type === "wateringCan") {
+    const canMat = makeStd(0x6b8f3a, 0.38, 0.35);
+    const body = new THREE.Mesh(sharedGeo.cyl, canMat);
+    body.position.y = 22; body.scale.set(44, 44, 44); body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const spout = new THREE.Mesh(sharedGeo.cyl, canMat);
+    spout.position.set(30, 30, 0); spout.rotation.z = -0.9; spout.scale.set(7, 52, 7); spout.castShadow = true; g.add(spout);
+    const rose = new THREE.Mesh(sharedGeo.cyl, canMat);
+    rose.position.set(50, 47, 0); rose.rotation.z = -0.9; rose.scale.set(16, 6, 16); g.add(rose);
+    const handle = new THREE.Mesh(sharedGeo.torus, canMat);
+    handle.position.set(-6, 50, 0); handle.scale.set(20, 20, 20); g.add(handle);
+  } else if (prop.type === "pool") {
+    // Miniature backyard pool: turquoise water, travertine coping
+    const copeMat = makeStd(0xe7dcc4, 0.7);
+    const waterMat = makeStd(0x22b8d6, 0.06, 0.35, { transparent: true, opacity: 0.9, emissive: 0x0e7490, emissiveIntensity: 0.18 });
+    const coping = new THREE.Mesh(sharedGeo.box, copeMat);
+    coping.position.y = 4; coping.scale.set(520, 8, 300); coping.castShadow = true; coping.receiveShadow = true; g.add(coping);
+    const water = new THREE.Mesh(sharedGeo.box, waterMat);
+    water.position.y = 7; water.scale.set(480, 4, 260); water.receiveShadow = true; g.add(water);
+    for (let i = 0; i < 5; i++) {
+      const glint = new THREE.Mesh(sharedGeo.box, makeStd(0xd8fbff, 0.1, 0.1, { transparent: true, opacity: 0.55 }));
+      glint.position.set(-180 + i * 90, 9.4, ((i % 2) ? 50 : -60)); glint.rotation.y = 0.4; glint.scale.set(50, 0.6, 5); g.add(glint);
+    }
+  } else if (prop.type === "umbrella") {
+    const poleMat = makeStd(0xf8fafc, 0.4, 0.2);
+    const redMat = makeStd(0xef4444, 0.6);
+    const whiteMat = makeStd(0xfffbeb, 0.6);
+    const pole = new THREE.Mesh(sharedGeo.cyl, poleMat);
+    pole.position.y = 60; pole.scale.set(5, 120, 5); pole.castShadow = true; g.add(pole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(62, 36, 8), redMat);
+    canopy.position.y = 116; canopy.castShadow = true; g.add(canopy);
+    for (let i = 0; i < 4; i++) {
+      const stripe = new THREE.Mesh(new THREE.ConeGeometry(63, 36.5, 8, 1, true, (i * 2 + 1) * Math.PI / 4, Math.PI / 4), whiteMat);
+      stripe.position.y = 116; g.add(stripe);
+    }
+    const tip = new THREE.Mesh(sharedGeo.sphere, poleMat);
+    tip.position.y = 137; tip.scale.set(7, 7, 7); g.add(tip);
+  } else if (prop.type === "lounger") {
+    const frameMat = makeStd(0xf8fafc, 0.45, 0.1);
+    const cushMat = makeStd(0x38bdf8, 0.7);
+    const seat = new THREE.Mesh(sharedGeo.box, cushMat);
+    seat.position.y = 16; seat.scale.set(90, 7, 36); seat.castShadow = true; seat.receiveShadow = true; g.add(seat);
+    const back = new THREE.Mesh(sharedGeo.box, cushMat);
+    back.position.set(-44, 30, 0); back.rotation.z = 0.75; back.scale.set(40, 6, 36); back.castShadow = true; g.add(back);
+    for (const sx of [-36, 36]) for (const sz of [-15, 15]) {
+      const leg = new THREE.Mesh(sharedGeo.box, frameMat);
+      leg.position.set(sx, 7, sz); leg.scale.set(4, 14, 4); g.add(leg);
+    }
+  } else if (prop.type === "poolRing") {
+    const ringMat = makeStd(0xfb7185, 0.35);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(30, 10, 12, 28), ringMat);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 10; ring.castShadow = true; g.add(ring);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const stripe = new THREE.Mesh(sharedGeo.box, makeStd(0xfffbeb, 0.4));
+      stripe.position.set(Math.cos(a) * 30, 10, Math.sin(a) * 30); stripe.rotation.y = -a; stripe.scale.set(22, 21, 8); g.add(stripe);
+    }
+  } else if (prop.type === "beachBall") {
+    const cols = [0xf8fafc, 0xef4444, 0xf8fafc, 0x3b82f6, 0xf8fafc, 0xfacc15];
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(24, 8, 10, (i / 6) * Math.PI * 2, Math.PI / 3), makeStd(cols[i], 0.35));
+      seg.position.y = 24; seg.castShadow = i === 0; g.add(seg);
+    }
+  } else if (prop.type === "paintCans") {
+    const cols = [0x2563eb, 0xf59e0b, 0x16a34a];
+    [[-18, 0, 0], [16, 6, 0], [0, -2, 1]].forEach(([x, z, k], i) => {
+      const can = new THREE.Mesh(sharedGeo.cyl, makeStd(0xd1d5db, 0.3, 0.8));
+      can.position.set(x, 16 + (k ? 32 : 0), z); can.scale.set(30, 32, 30); can.castShadow = true; can.receiveShadow = true; g.add(can);
+      const lid = new THREE.Mesh(sharedGeo.cyl, makeStd(cols[i], 0.35, 0.2));
+      lid.position.set(x, 32.5 + (k ? 32 : 0), z); lid.scale.set(28, 1.6, 28); g.add(lid);
+      const label = new THREE.Mesh(sharedGeo.cyl, makeStd(cols[i], 0.5));
+      label.position.set(x, 16 + (k ? 32 : 0), z); label.scale.set(30.6, 12, 30.6); g.add(label);
+    });
+  } else if (prop.type === "woodBlocks") {
+    const woodMat = new THREE.MeshStandardMaterial({ map: getPlywoodTexture(), roughness: 0.82 });
+    [[-20, 12, 0, 60, 24, 30, 0], [24, 10, 12, 40, 20, 26, 0.4], [-8, 34, 2, 44, 20, 24, -0.25], [20, 30, -8, 30, 18, 22, 0.2]].forEach(([x, y, z, sx, sy, sz, ry]) => {
+      const b = new THREE.Mesh(sharedGeo.box, woodMat);
+      b.position.set(x, y, z); b.rotation.y = ry; b.scale.set(sx, sy, sz); b.castShadow = true; b.receiveShadow = true; g.add(b);
+    });
+  } else if (prop.type === "cClamp") {
+    const ironMat = makeStd(0xb91c1c, 0.45, 0.5);
+    const screwMat = makeStd(0xd1d5db, 0.25, 0.9);
+    const spine = new THREE.Mesh(sharedGeo.box, ironMat);
+    spine.position.set(-22, 34, 0); spine.scale.set(9, 68, 10); spine.castShadow = true; g.add(spine);
+    for (const yy of [4, 64]) {
+      const jaw = new THREE.Mesh(sharedGeo.box, ironMat);
+      jaw.position.set(0, yy, 0); jaw.scale.set(54, 9, 10); jaw.castShadow = true; g.add(jaw);
+    }
+    const screw = new THREE.Mesh(sharedGeo.cyl, screwMat);
+    screw.position.set(18, 26, 0); screw.scale.set(5, 40, 5); g.add(screw);
+    const handle = new THREE.Mesh(sharedGeo.cyl, screwMat);
+    handle.position.set(18, 5, 0); handle.rotation.x = Math.PI / 2; handle.scale.set(3.5, 30, 3.5); g.add(handle);
+  } else if (prop.type === "stoneWall") {
+    const stoneMats = [makeStd(0x8d8578, 0.92), makeStd(0x7a7268, 0.94), makeStd(0x9c9486, 0.9)];
+    for (let row = 0; row < 3; row++) {
+      const n = 6;
+      for (let i = 0; i < n; i++) {
+        const w = 34 + ((i * 7 + row * 5) % 12);
+        const st = new THREE.Mesh(sharedGeo.sphere, stoneMats[(i + row) % 3]);
+        st.position.set(-100 + i * 40 + (row % 2) * 18, 12 + row * 20, ((i + row) % 2) * 3);
+        st.scale.set(w + 8, 22, 30); st.castShadow = true; st.receiveShadow = true; g.add(st);
+      }
+    }
+  } else if (prop.type === "lantern") {
+    const stoneMat = makeStd(0x8a8276, 0.9);
+    const glowMat = makeStd(0xfde68a, 0.3, 0.0, { emissive: 0xfbbf24, emissiveIntensity: 0.9 });
+    const base = new THREE.Mesh(sharedGeo.cyl, stoneMat);
+    base.position.y = 5; base.scale.set(34, 10, 34); base.castShadow = true; g.add(base);
+    const stem = new THREE.Mesh(sharedGeo.cyl, stoneMat);
+    stem.position.y = 26; stem.scale.set(14, 34, 14); stem.castShadow = true; g.add(stem);
+    const box = new THREE.Mesh(sharedGeo.box, glowMat);
+    box.position.y = 52; box.scale.set(24, 22, 24); g.add(box);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(sharedGeo.box, stoneMat);
+      post.position.set(sx * 12, 52, sz * 12); post.scale.set(4, 24, 4); g.add(post);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(24, 16, 4), stoneMat);
+    roof.position.y = 70; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+  } else if (prop.type === "pine") {
+    const trunkMat = makeStd(0x5b3a1e, 0.9);
+    const pineA = makeStd(0x2b5e2a, 0.86);
+    const pineB = makeStd(0x376f30, 0.84);
+    const trunk = new THREE.Mesh(sharedGeo.cyl, trunkMat);
+    trunk.position.y = 14; trunk.scale.set(10, 28, 10); trunk.castShadow = true; g.add(trunk);
+    [[40, 52, 34], [66, 46, 28], [90, 38, 22]].forEach(([y, w, h], i) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(w / 2, h, 10), i % 2 ? pineA : pineB);
+      cone.position.y = y; cone.castShadow = true; g.add(cone);
+    });
+  } else if (prop.type === "champArch") {
+    const postMat = makeStd(0xf8fafc, 0.4, 0.15);
+    const bannerMat = new THREE.MeshStandardMaterial({ map: getCheckeredChalkTexture(), roughness: 0.7 });
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(sharedGeo.box, postMat);
+      post.position.set(sx * 110, 60, 0); post.scale.set(12, 120, 12); post.castShadow = true; g.add(post);
+      const foot = new THREE.Mesh(sharedGeo.box, makeStd(0x475569, 0.6));
+      foot.position.set(sx * 110, 5, 0); foot.scale.set(34, 10, 34); g.add(foot);
+    }
+    const banner = new THREE.Mesh(sharedGeo.box, bannerMat);
+    banner.position.set(0, 112, 0); banner.scale.set(232, 30, 6); banner.castShadow = true; g.add(banner);
+  } else if (prop.type === "flag") {
+    const poleMat = makeStd(0xe2e8f0, 0.3, 0.7);
+    const pole = new THREE.Mesh(sharedGeo.cyl, poleMat);
+    pole.position.y = 60; pole.scale.set(4, 120, 4); pole.castShadow = true; g.add(pole);
+    const flagMat = new THREE.MeshStandardMaterial({ map: getCheckeredChalkTexture(), roughness: 0.7, side: THREE.DoubleSide });
+    const flag = new THREE.Mesh(sharedGeo.plane, flagMat);
+    flag.position.set(24, 104, 0); flag.scale.set(46, 28, 1); flag.castShadow = true; g.add(flag);
   }
   return g;
 }
@@ -595,6 +819,8 @@ function createWeaponCrateMesh(colorHex) {
   frameZ.scale.set(24.5, 24.5, 5);
   g.add(frameZ);
 
+  // Batch the glowing core + 3 frame straps into 2 meshes (core keeps its own glow color)
+  mergeStaticMeshes(g);
   return g;
 }
 
@@ -803,6 +1029,9 @@ export class Renderer3D {
     // 1. Large Sunlit Ground Plane (never shows empty void at 3/4 angles)
     let groundTex;
     if (theme === "sandbox") groundTex = getDirtSandTexture(32, 26, true);
+    else if (theme === "workshop") groundTex = getWorkbenchTexture(14, 10);
+    else if (theme === "greenhouse") groundTex = getGrassTexture(48, 40);
+    else if (theme === "poolside") groundTex = getTravertineTexture(22, 16);
     else if (theme === "garage") groundTex = getGarageConcreteTexture(27, 23);
     else groundTex = getGrassTexture(48, 40);
 
@@ -826,6 +1055,10 @@ export class Renderer3D {
     else if (theme === "driveway") roadTex = getAsphaltTexture(1, 1, false);
     else if (theme === "garage") roadTex = getGarageConcreteTexture(1, 1);
     else if (theme === "deck") roadTex = getCedarDeckTexture(1, 1);
+    else if (theme === "greenhouse") roadTex = getTerracottaBrickTexture(1, 1);
+    else if (theme === "poolside") roadTex = getTravertineTexture(1, 1);
+    else if (theme === "workshop") roadTex = getWorkbenchTexture(1, 1);
+    else if (theme === "hillside") roadTex = getHillsidePathTexture(1, 1);
     else roadTex = getAsphaltTexture(1, 1, true);
 
     const roadMat = new THREE.MeshStandardMaterial({
@@ -890,6 +1123,29 @@ export class Renderer3D {
         tb.scale.setScalar(0.75);
         this.trackGroup.add(tb);
       }
+    } else if (theme === "greenhouse") {
+      // Low terracotta brick edging along the greenhouse circuit
+      const brickMat = makeStd(0x9a4a2c, 0.82, 0.03);
+      this.trackGroup.add(buildCurbMesh(samples, rw * 0.58, 16, 11, brickMat));
+      this.trackGroup.add(buildCurbMesh(samples, -rw * 0.58, 16, 11, brickMat));
+    } else if (theme === "poolside") {
+      // Shimmering turquoise water-edge borders (pool coping meets water)
+      const waterMat = makeStd(0x22c3e0, 0.08, 0.35, { emissive: 0x0e7490, emissiveIntensity: 0.2 });
+      const copeMat = makeStd(0xefe6d2, 0.62, 0.04);
+      this.trackGroup.add(buildCurbMesh(samples, rw * 0.66, 22, 5, waterMat));
+      this.trackGroup.add(buildCurbMesh(samples, -rw * 0.66, 22, 5, waterMat));
+      this.trackGroup.add(buildCurbMesh(samples, rw * 0.56, 9, 9, copeMat));
+      this.trackGroup.add(buildCurbMesh(samples, -rw * 0.56, 9, 9, copeMat));
+    } else if (theme === "workshop") {
+      // Dark hardwood bench-edge rails with ruler tick markings
+      const railMat = makeStd(0x6b4226, 0.78, 0.04);
+      this.trackGroup.add(buildCurbMesh(samples, rw * 0.58, 14, 10, railMat));
+      this.trackGroup.add(buildCurbMesh(samples, -rw * 0.58, 14, 10, railMat));
+    } else if (theme === "hillside") {
+      // Stacked stone retaining-wall borders
+      const stoneMat = makeStd(0x8b8378, 0.93, 0.02);
+      this.trackGroup.add(buildCurbMesh(samples, rw * 0.59, 20, 16, stoneMat));
+      this.trackGroup.add(buildCurbMesh(samples, -rw * 0.59, 20, 16, stoneMat));
     } else if (theme === "deck") {
       // Warm cedar deck curb timbers
       const timberMat = makeStd(0x6b3e1e, 0.85, 0.04);
@@ -915,7 +1171,13 @@ export class Renderer3D {
 
     // 8. Static Track Hazards (Sandbox water puddles & Garage rainbow oil slicks)
     for (const h of geo.staticHazards) {
-      const hazMat = h.type === "puddle"
+      const hazMat = h.type === "slick"
+        ? new THREE.MeshStandardMaterial({ color: 0x3b4a55, roughness: 0.04, metalness: 0.5, transparent: true, opacity: 0.82 })
+        : h.type === "sawdust"
+        ? new THREE.MeshStandardMaterial({ color: 0xe8c98a, roughness: 0.98, metalness: 0.0 })
+        : h.type === "gravel"
+        ? new THREE.MeshStandardMaterial({ color: 0x8c8478, roughness: 0.96, metalness: 0.02 })
+        : h.type === "puddle"
         ? new THREE.MeshStandardMaterial({ color: 0x1e3a4c, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.86 })
         : new THREE.MeshStandardMaterial({ color: 0x181a24, roughness: 0.06, metalness: 0.85, emissive: 0x2e1065, emissiveIntensity: 0.25 });
       const disc = new THREE.Mesh(sharedGeo.cyl, hazMat);
@@ -941,6 +1203,10 @@ export class Renderer3D {
       this.dynamicGroup.add(mesh);
       this.crateMeshes.push(mesh);
     });
+
+    // 12. Batch all static track geometry (ground, road, borders, curbs, cones, ramps,
+    //     hazards, props, fence posts) into one mesh per material + shadow flags.
+    mergeStaticMeshes(this.trackGroup);
   }
 
   syncAndRender(game) {
