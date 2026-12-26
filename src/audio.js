@@ -1,4 +1,17 @@
-// Overdrive — Procedural Web Audio Synthesizer (RC Motor, Drift, Weapons, Chimes)
+// Overdrive — Web Audio engine: mastered MP3 soundtrack + race announcer, procedural SFX
+// (RC motor, drift, weapons, chimes). The synth music sequencer remains only as a fallback.
+
+const AUDIO_BASE = new URL("../assets/audio/", import.meta.url);
+const MUSIC_FILES = {
+  menu_sunlit_garage: new URL("music/menu_sunlit_garage.mp3", AUDIO_BASE).href,
+  race_backyard_blitz: new URL("music/race_backyard_blitz.mp3", AUDIO_BASE).href,
+  race_pro_circuit: new URL("music/race_pro_circuit.mp3", AUDIO_BASE).href,
+};
+const ANNOUNCER_FILES = Object.fromEntries([
+  "welcome", "count_3", "count_2", "count_1", "count_go", "final_lap", "lead_taken",
+  "first_place", "direct_hit", "wipeout", "nitro", "win", "podium", "finish",
+].map((k) => [k, new URL(`announcer/${k}.mp3`, AUDIO_BASE).href]));
+const ANNOUNCER_HIGH = new Set(["count_3", "count_2", "count_1", "count_go", "final_lap", "win", "podium", "finish"]);
 
 
 // ---------- Music data (16th-note steps) ----------
@@ -117,25 +130,105 @@ class AudioEngine {
     return this.ensureContext();
   }
 
-  // ---------- Music ----------
+  // ---------- Music (mastered MP3 loops via Web Audio) + Announcer ----------
   _initMusicState() {
     this.musicEnabled = true;
     try {
       const saved = localStorage.getItem("overdrive_music");
       if (saved === "off" || saved === "0" || saved === "false") this.musicEnabled = false;
     } catch {}
-    this.musicTheme = "menu";     // desired theme: 'menu' | 'race'
-    this.musicCurrent = null;     // theme currently being sequenced
+    this.announcerEnabled = true;
+    try {
+      const savedA = localStorage.getItem("overdrive_announcer");
+      if (savedA === "off" || savedA === "0" || savedA === "false") this.announcerEnabled = false;
+    } catch {}
+    this.musicTheme = "menu";      // desired scene: 'menu' | 'race'
+    this.musicTrack = "menu_sunlit_garage"; // desired mastered track key
+    this.musicCurrent = null;      // track key (or synth theme) currently audible
     this.musicPaused = false;
     this.musicFinalLap = false;
     this.musicUnlocked = false;
     this.musicGain = null;
+    this.announcerGain = null;
+    this.musicEngine = "none";     // 'buffer' | 'synth' | 'none'
+    this.musicDucked = false;
+    this._voices = [];             // active buffer voices [{track, src, gain}]
+    this._buffers = new Map();     // key -> AudioBuffer
+    this._raw = new Map();         // key -> Promise<ArrayBuffer>
+    this._decoding = new Map();    // key -> Promise<AudioBuffer>
+    this._failed = new Set();      // keys whose MP3 failed to fetch/decode
+    this._loadErrors = [];
+    this._switchToken = 0;
+    // Synth fallback sequencer state (only used if a mastered MP3 fails)
     this._seqTimer = null;
     this._step = 0;
     this._nextNoteTime = 0;
     this._switchAt = 0;
     this._pendingTheme = null;
     this._musicNodes = 0;
+    // Announcer state
+    this._annSrc = null;
+    this._annKey = null;
+    this._annPriority = 0;
+    this._annEndsAt = 0;
+    this._annToken = 0;
+    this._annLastLow = -1e9;
+    this._annLastKey = {};
+    this._annLog = [];
+    this._welcomeDone = false;
+    this._welcomeTimer = null;
+    this._prefetchAll();
+  }
+
+  _prefetchAll() {
+    if (typeof fetch !== "function") return;
+    for (const key of Object.keys(MUSIC_FILES)) this._fetchRaw("music/" + key, MUSIC_FILES[key]);
+    for (const key of Object.keys(ANNOUNCER_FILES)) this._fetchRaw("ann/" + key, ANNOUNCER_FILES[key]);
+  }
+
+  _fetchRaw(id, url) {
+    if (this._raw.has(id)) return this._raw.get(id);
+    const p = fetch(url).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return res.arrayBuffer();
+    });
+    p.catch((err) => {
+      this._raw.delete(id);
+      this._loadErrors.push(String(err && err.message || err));
+    });
+    this._raw.set(id, p);
+    return p;
+  }
+
+  _decode(id, url) {
+    if (this._buffers.has(id)) return Promise.resolve(this._buffers.get(id));
+    if (this._decoding.has(id)) return this._decoding.get(id);
+    if (!this.ctx) return Promise.reject(new Error("no audio context"));
+    const ctx = this.ctx;
+    const p = this._fetchRaw(id, url).then((ab) => new Promise((resolve, reject) => {
+      // Copy because decodeAudioData detaches the buffer (and we may retry).
+      const copy = ab.slice(0);
+      const ret = ctx.decodeAudioData(copy, resolve, reject);
+      if (ret && typeof ret.then === "function") ret.then(resolve, reject);
+    })).then((buf) => {
+      this._buffers.set(id, buf);
+      this._decoding.delete(id);
+      return buf;
+    }).catch((err) => {
+      this._decoding.delete(id);
+      this._loadErrors.push(`${id}: ${String(err && err.message || err)}`);
+      throw err;
+    });
+    this._decoding.set(id, p);
+    return p;
+  }
+
+  _decodeMusic(track) { return this._decode("music/" + track, MUSIC_FILES[track]); }
+  _decodeAnnouncer(key) { return this._decode("ann/" + key, ANNOUNCER_FILES[key]); }
+
+  _decodeAnnouncerAll() {
+    if (!this.ctx) return;
+    for (const key of Object.keys(ANNOUNCER_FILES)) this._decodeAnnouncer(key).catch(() => {});
   }
 
   setMusicEnabled(on) {
@@ -145,29 +238,70 @@ class AudioEngine {
     this._syncMusic();
   }
 
+  setAnnouncerEnabled(on) {
+    this.announcerEnabled = !!on;
+    try { localStorage.setItem("overdrive_announcer", this.announcerEnabled ? "on" : "off"); } catch {}
+    if (!this.announcerEnabled) this._stopAnnouncer();
+  }
+
   // Called on the first user gesture so mobile browsers allow audio.
   unlockMusic() {
+    const first = !this.musicUnlocked;
     this.musicUnlocked = true;
-    if (this.musicEnabled || !this.muted) this.ensureContext();
+    this.ensureContext();
+    if (this.ctx && this.ctx.state !== "running") {
+      try { this.ctx.resume().then(() => this._syncMusic()).catch(() => {}); } catch {}
+    }
+    this._decodeAnnouncerAll();
+    this._syncMusic();
+    if (first) this._scheduleWelcome();
+  }
+
+  // "Welcome to Overdrive!" once, shortly after the first tap, only if still in the menus.
+  _scheduleWelcome() {
+    if (this._welcomeDone || this._welcomeTimer) return;
+    this._welcomeTimer = setTimeout(() => {
+      this._welcomeTimer = null;
+      if (this._welcomeDone) return;
+      this._welcomeDone = true;
+      if (this.musicTheme !== "menu") return; // jumped straight into a race
+      this.playAnnouncer("welcome", { priority: 2 });
+    }, 320);
+  }
+
+  // theme: 'menu' | 'race' | a mastered track key; opts: { paused, finalLap, trackIndex }
+  setMusicScene(theme, opts = {}) {
+    let t = "menu";
+    let track = "menu_sunlit_garage";
+    if (theme === "race" || theme === "race_backyard_blitz" || theme === "race_pro_circuit") {
+      t = "race";
+      if (theme === "race_pro_circuit") track = "race_pro_circuit";
+      else if (theme === "race_backyard_blitz") track = "race_backyard_blitz";
+      else track = (opts.trackIndex | 0) >= 5 ? "race_pro_circuit" : "race_backyard_blitz";
+    }
+    const paused = !!opts.paused;
+    const finalLap = !!opts.finalLap && t === "race";
+    if (t === this.musicTheme && track === this.musicTrack && paused === this.musicPaused && finalLap === this.musicFinalLap) return;
+    this.musicTheme = t;
+    this.musicTrack = track;
+    this.musicPaused = paused;
+    this.musicFinalLap = finalLap;
+    if (t === "race") this._welcomeDone = true; // never welcome mid-race
     this._syncMusic();
   }
 
-  // theme: 'menu' | 'race'; opts: { paused, finalLap }
-  setMusicScene(theme, opts = {}) {
-    const t = theme === "race" ? "race" : "menu";
-    const paused = !!opts.paused;
-    const finalLap = !!opts.finalLap;
-    if (t === this.musicTheme && paused === this.musicPaused && finalLap === this.musicFinalLap) return;
-    this.musicTheme = t;
-    this.musicPaused = paused;
-    this.musicFinalLap = finalLap;
-    this._syncMusic();
+  _musicRate() {
+    return this.musicTheme === "race" && this.musicFinalLap ? 1.05 : 1.0;
   }
 
   _musicTargetGain() {
     if (!this.musicEnabled || !this.musicUnlocked || !this.musicCurrent) return 0;
-    const base = this.musicCurrent === "menu" ? 0.18 : 0.21;
-    return this.musicPaused ? base * 0.35 : base;
+    const menu = this.musicCurrent === "menu_sunlit_garage" || this.musicCurrent === "menu";
+    // Mastered tracks sit around -13.5 LUFS; keep them under the SFX and announcer.
+    let base = this.musicEngine === "synth" ? (menu ? 0.18 : 0.21) : (menu ? 0.5 : 0.56);
+    if (this.musicPaused) base *= 0.35;
+    if (this.musicDucked) base *= 0.55;
+    return base;
   }
 
   _applyMusicGain(tc = 0.18) {
@@ -188,7 +322,11 @@ class AudioEngine {
     comp.release.value = 0.18;
     this.musicGain.connect(comp);
     comp.connect(ctx.destination);
-    // Shared vibrato LFO for the race lead
+    // Announcer bus: crisp and clear over the mix.
+    this.announcerGain = ctx.createGain();
+    this.announcerGain.gain.value = 0.92;
+    this.announcerGain.connect(ctx.destination);
+    // Shared vibrato LFO for the fallback synth race lead
     this._vibLfo = ctx.createOscillator();
     this._vibLfo.frequency.value = 5.6;
     this._vibDepth = ctx.createGain();
@@ -197,49 +335,291 @@ class AudioEngine {
     this._vibLfo.start();
   }
 
+  _stopVoices(fade = 0.25) {
+    if (!this.ctx) { this._voices = []; return; }
+    const now = this.ctx.currentTime;
+    for (const v of this._voices) {
+      try {
+        v.gain.gain.cancelScheduledValues(now);
+        v.gain.gain.setTargetAtTime(0, now, Math.max(0.01, fade / 3));
+        v.src.stop(now + fade + 0.05);
+      } catch {}
+    }
+    const old = this._voices;
+    this._voices = [];
+    setTimeout(() => {
+      for (const v of old) { try { v.src.disconnect(); v.gain.disconnect(); } catch {} }
+    }, (fade + 0.2) * 1000);
+  }
+
+  _stopSynth() {
+    if (this._seqTimer) {
+      clearInterval(this._seqTimer);
+      this._seqTimer = null;
+    }
+    this._pendingTheme = null;
+  }
+
+  _startVoice(track, fade = 0.3) {
+    const buf = this._buffers.get("music/" + track);
+    if (!buf || !this.ctx) return false;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = 0;
+    src.loopEnd = buf.duration;
+    src.playbackRate.value = this._musicRate();
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.setTargetAtTime(1, now, Math.max(0.01, fade / 3));
+    src.connect(g);
+    g.connect(this.musicGain);
+    src.start(now);
+    this._voices.push({ track, src, gain: g });
+    return true;
+  }
+
+  _startSynthFallback(theme) {
+    this.musicEngine = "synth";
+    this.musicCurrent = theme;
+    this._pendingTheme = null;
+    this._step = 0;
+    this._nextNoteTime = this.ctx.currentTime + 0.06;
+    if (!this._seqTimer) this._seqTimer = setInterval(() => this._scheduler(), 25);
+  }
+
   _syncMusic() {
     if (!this.ctx || !this.musicGain) return;
     const want = this.musicEnabled && this.musicUnlocked;
     if (!want) {
       this._applyMusicGain(0.08);
-      if (this._seqTimer) {
-        const timer = this._seqTimer;
-        this._seqTimer = null;
-        // Let the fade finish, then stop scheduling entirely.
+      if (this._voices.length || this._seqTimer || this.musicCurrent) {
+        const token = ++this._switchToken;
         setTimeout(() => {
-          if (!this._seqTimer && !(this.musicEnabled && this.musicUnlocked)) {
-            clearInterval(timer);
-            this.musicCurrent = null;
-          }
-        }, 350);
+          if (token !== this._switchToken) return;
+          if (this.musicEnabled && this.musicUnlocked) return;
+          this._stopVoices(0.05);
+          this._stopSynth();
+          this.musicCurrent = null;
+          this.musicEngine = "none";
+        }, 320);
       }
       return;
     }
-    if (!this._seqTimer) {
-      this.musicCurrent = this.musicTheme;
-      this._pendingTheme = null;
-      this._step = 0;
-      this._nextNoteTime = this.ctx.currentTime + 0.06;
-      this._seqTimer = setInterval(() => this._scheduler(), 25);
-      this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.musicGain.gain.setValueAtTime(0, this.ctx.currentTime);
-      this._applyMusicGain(0.35);
+    this._switchToken++;
+
+    // Keep playback rate in sync (final-lap hype bump).
+    const rate = this._musicRate();
+    for (const v of this._voices) {
+      if (Math.abs(v.src.playbackRate.value - rate) > 0.001) {
+        v.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.2);
+      }
+    }
+
+    const track = this.musicTrack;
+
+    // Synth fallback active for this scene?
+    if (this._failed.has(track)) {
+      if (this._voices.length) this._stopVoices(0.2);
+      const synthTheme = this.musicTheme;
+      if (!this._seqTimer) {
+        this._startSynthFallback(synthTheme);
+        this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.musicGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      } else if (this.musicCurrent !== synthTheme) {
+        this.musicCurrent = synthTheme;
+        this._step = 0;
+      }
+      this._applyMusicGain(0.3);
       return;
     }
-    if (this.musicCurrent !== this.musicTheme && this._pendingTheme !== this.musicTheme) {
-      // Crossfade: dip out, swap theme at the dip, fade back in.
-      this._pendingTheme = this.musicTheme;
-      const now = this.ctx.currentTime;
-      this.musicGain.gain.cancelScheduledValues(now);
-      this.musicGain.gain.setTargetAtTime(0, now, 0.07);
-      this._switchAt = now + 0.24;
-    } else if (!this._pendingTheme) {
-      this._applyMusicGain(this.musicPaused ? 0.12 : 0.2);
+    if (this._seqTimer) this._stopSynth();
+
+    if (!this._buffers.has("music/" + track)) {
+      // Load on demand (files are prefetched, so usually already in memory).
+      this._decodeMusic(track).then(() => {
+        this._syncMusic();
+      }).catch(() => {
+        this._failed.add(track);
+        this._syncMusic();
+      });
+      // While loading, keep whatever is playing (crossfade happens once decoded).
+      this._applyMusicGain(0.2);
+      return;
     }
+
+    const playing = this._voices.length ? this._voices[this._voices.length - 1].track : null;
+    if (playing !== track) {
+      const hadSomething = this._voices.length > 0 || !!this.musicCurrent;
+      this._stopVoices(hadSomething ? 0.3 : 0.05);
+      this._startVoice(track, hadSomething ? 0.35 : 0.6);
+      this.musicEngine = "buffer";
+      this.musicCurrent = track;
+      if (!hadSomething) {
+        this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.musicGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        this._applyMusicGain(0.35);
+        return;
+      }
+    } else {
+      this.musicEngine = "buffer";
+      this.musicCurrent = track;
+    }
+    this._applyMusicGain(this.musicDucked ? 0.07 : (this.musicPaused ? 0.12 : 0.2));
   }
 
+  // ---------- Announcer ----------
+  _announcerBusy() {
+    return !!this._annSrc && this.ctx && this.ctx.currentTime < this._annEndsAt;
+  }
+
+  _stopAnnouncer() {
+    this._annToken++;
+    this._annPendingHigh = null;
+    if (this._annSrc) {
+      try { this._annSrc.stop(); } catch {}
+      try { this._annSrc.disconnect(); } catch {}
+    }
+    this._annSrc = null;
+    this._annKey = null;
+    this._annPriority = 0;
+    this._annEndsAt = 0;
+    this._setDuck(false);
+  }
+
+  _setDuck(on) {
+    if (this.musicDucked === !!on) return;
+    this.musicDucked = !!on;
+    this._applyMusicGain(on ? 0.06 : 0.25);
+  }
+
+  /**
+   * Play an announcer clip.
+   * priority: 3 = high (countdown, final lap, finish), 2 = welcome, 1 = gameplay.
+   * High priority interrupts lower-priority callouts; gameplay callouts never overlap
+   * and respect cooldowns so the announcer stays punchy.
+   */
+  playAnnouncer(key, opts = {}) {
+    if (!ANNOUNCER_FILES[key]) return false;
+    if (!this.announcerEnabled || !this.musicUnlocked) return false;
+    if (!this.ensureContext()) return false;
+    const high = ANNOUNCER_HIGH.has(key);
+    const priority = opts.priority ?? (high ? 3 : 1);
+    const nowMs = performance.now();
+    const cooldown = opts.cooldownMs ?? (key === "nitro" ? 9000 : 4000);
+
+    if (priority < 3) {
+      if (this._announcerBusy()) return false;
+      if (nowMs - this._annLastLow < Math.min(cooldown, 3500)) return false;
+      const last = this._annLastKey[key];
+      if (last !== undefined && nowMs - last < cooldown) return false;
+    } else if (this._announcerBusy() && this._annPriority >= 3 && key !== this._annKey) {
+      // Two high-priority lines: let the current one finish unless it is nearly done.
+      if (this.ctx.currentTime < this._annEndsAt - 0.25) {
+        // Countdown steps are spaced ~0.6-1s apart; a stale high line gets cut.
+        if (!key.startsWith("count_")) {
+          // Don't lose a finish / final-lap line: play it as soon as the current line ends.
+          this._annPendingHigh = { key, opts };
+          return false;
+        }
+      }
+    }
+
+    const token = ++this._annToken;
+    const requestedAt = nowMs;
+    const start = (buf) => {
+      if (token !== this._annToken) return false;
+      if (!this.announcerEnabled || !this.ctx) return false;
+      // Drop stale delayed starts (e.g. a clip that decoded too late for its cue).
+      const maxLate = key.startsWith("count_") ? 450 : 1500;
+      if (performance.now() - requestedAt > maxLate) return false;
+      if (this._annSrc) {
+        try { this._annSrc.stop(); } catch {}
+        try { this._annSrc.disconnect(); } catch {}
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.announcerGain);
+      const t = this.ctx.currentTime + 0.01;
+      src.start(t);
+      this._annSrc = src;
+      this._annKey = key;
+      this._annPriority = priority;
+      this._annEndsAt = t + buf.duration;
+      this._setDuck(true);
+      if (priority === 1) this._annLastLow = performance.now(); // welcome doesn't eat the gameplay cooldown
+      this._annLastKey[key] = performance.now();
+      this._annLog.push({ key, at: Math.round(performance.now()) });
+      if (this._annLog.length > 40) this._annLog.shift();
+      src.onended = () => {
+        if (this._annSrc === src) {
+          this._annSrc = null;
+          this._annKey = null;
+          this._annPriority = 0;
+          this._annEndsAt = 0;
+          this._setDuck(false);
+          const pending = this._annPendingHigh;
+          this._annPendingHigh = null;
+          if (pending) setTimeout(() => this.playAnnouncer(pending.key, pending.opts), 60);
+        }
+        try { src.disconnect(); } catch {}
+      };
+      return true;
+    };
+
+    const cached = this._buffers.get("ann/" + key);
+    if (cached) return start(cached);
+    this._decodeAnnouncer(key).then(start).catch(() => {});
+    return true;
+  }
+
+  getAnnouncerDebug() {
+    const decoded = Object.keys(ANNOUNCER_FILES).filter((k) => this._buffers.has("ann/" + k));
+    return {
+      enabled: this.announcerEnabled,
+      playing: this._announcerBusy() ? this._annKey : null,
+      priority: this._announcerBusy() ? this._annPriority : 0,
+      ducked: this.musicDucked,
+      decoded,
+      decodedCount: decoded.length,
+      gain: this.announcerGain ? this.announcerGain.gain.value : null,
+      welcomeDone: this._welcomeDone,
+      log: this._annLog.map((e) => e.key),
+    };
+  }
+
+  getMusicDebug() {
+    const decoded = Object.keys(MUSIC_FILES).filter((k) => this._buffers.has("music/" + k));
+    const v = this._voices.length ? this._voices[this._voices.length - 1] : null;
+    return {
+      enabled: this.musicEnabled,
+      unlocked: this.musicUnlocked,
+      theme: this.musicTheme,
+      track: this.musicTrack,
+      current: this.musicCurrent,
+      engine: this.musicEngine,
+      paused: this.musicPaused,
+      finalLap: this.musicFinalLap,
+      ducked: this.musicDucked,
+      playbackRate: v ? Number(v.src.playbackRate.value.toFixed(3)) : (this.musicEngine === "synth" ? this._bpm() : null),
+      looping: v ? !!v.src.loop : false,
+      voices: this._voices.length,
+      decoded,
+      failed: [...this._failed],
+      loadErrors: this._loadErrors.slice(-6),
+      bpm: this._bpm(),
+      running: this._voices.length > 0 || !!this._seqTimer,
+      step: this._step,
+      ctxState: this.ctx ? this.ctx.state : "none",
+      gain: this.musicGain ? Number(this.musicGain.gain.value.toFixed(4)) : 0,
+      targetGain: Number(this._musicTargetGain().toFixed(4)),
+    };
+  }
+
+
   _bpm() {
-    if (this.musicCurrent === "menu") return 114;
+    if (this.musicCurrent === "menu" || this.musicCurrent === "menu_sunlit_garage") return 114;
     return this.musicFinalLap ? 146 : 138;
   }
 
@@ -260,18 +640,18 @@ class AudioEngine {
       this._scheduleStep(this._step, this._nextNoteTime);
       const stepDur = 60 / this._bpm() / 4; // 16th notes
       this._nextNoteTime += stepDur;
-      const len = this.musicCurrent === "menu" ? MENU_SONG.lead.length : RACE_SONG.lead.length;
+      const len = (this.musicCurrent === "menu" || this.musicCurrent === "menu_sunlit_garage") ? MENU_SONG.lead.length : RACE_SONG.lead.length;
       this._step = (this._step + 1) % len;
     }
   }
 
   _scheduleStep(step, t) {
-    const song = this.musicCurrent === "menu" ? MENU_SONG : RACE_SONG;
+    const song = (this.musicCurrent === "menu" || this.musicCurrent === "menu_sunlit_garage") ? MENU_SONG : RACE_SONG;
     const stepDur = 60 / this._bpm() / 4;
     const bar = Math.floor(step / 16) % song.chords.length;
     const chord = CHORDS[song.chords[bar]];
     const s16 = step % 16;
-    const menu = this.musicCurrent === "menu";
+    const menu = this.musicCurrent === "menu" || this.musicCurrent === "menu_sunlit_garage";
 
     // Drums
     const d = song.drums[(step % song.drums.length)];
@@ -456,24 +836,6 @@ class AudioEngine {
   _hat(t, vol, open) {
     this._noiseHit(t, open ? 0.16 : 0.035, "highpass", 7500, vol, 0.7);
   }
-
-  getMusicDebug() {
-    return {
-      enabled: this.musicEnabled,
-      unlocked: this.musicUnlocked,
-      theme: this.musicTheme,
-      current: this.musicCurrent,
-      paused: this.musicPaused,
-      finalLap: this.musicFinalLap,
-      bpm: this._bpm(),
-      running: !!this._seqTimer,
-      step: this._step,
-      ctxState: this.ctx ? this.ctx.state : "none",
-      gain: this.musicGain ? Number(this.musicGain.gain.value.toFixed(4)) : 0,
-      targetGain: Number(this._musicTargetGain().toFixed(4)),
-    };
-  }
-
 
   _setupContinuous() {
     const ctx = this.ctx;

@@ -1,9 +1,9 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226b";
-import { renderCarPreview } from "./cars.js?v=20261226b";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226b";
-import { audio } from "./audio.js?v=20261226b";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, getCarById, getTrackById } from "./data.js?v=20261226c";
+import { renderCarPreview } from "./cars.js?v=20261226c";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226c";
+import { audio } from "./audio.js?v=20261226c";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -599,6 +599,26 @@ if (musicBtn) {
 }
 syncMusicBtn();
 
+// Announcer toggle (persisted as overdrive_announcer, default ON)
+const announcerBtn = document.getElementById("btn-announcer");
+const announcerLabel = document.getElementById("announcer-label");
+function syncAnnouncerBtn() {
+  const on = !!audio.announcerEnabled;
+  if (announcerLabel) announcerLabel.textContent = on ? "ANNOUNCER: ON" : "ANNOUNCER: OFF";
+  if (announcerBtn) {
+    announcerBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    announcerBtn.classList.toggle("is-off", !on);
+  }
+}
+if (announcerBtn) {
+  announcerBtn.addEventListener("click", () => {
+    audio.setAnnouncerEnabled(!audio.announcerEnabled);
+    syncAnnouncerBtn();
+    audio.playClick();
+  });
+}
+syncAnnouncerBtn();
+
 // Mobile audio unlock: first gesture anywhere starts the appropriate theme.
 (() => {
   const evs = ["pointerdown", "touchstart", "keydown"];
@@ -773,6 +793,8 @@ window.OVERDRIVE_DEBUG = {
     syncAudioAndTouch();
   },
   musicDebug: () => audio.getMusicDebug(),
+  announcerDebug: () => audio.getAnnouncerDebug(),
+  playAnnouncer: (k, o) => audio.playAnnouncer(k, o),
   armWeapon: (wId) => {
     if (game.player) {
       game.player.weapon = wId;

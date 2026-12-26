@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226b";
-import { Renderer3D } from "./renderer3d.js?v=20261226b";
-import { audio } from "./audio.js?v=20261226b";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, getCarById, getTrackById, getEffectiveCarPhys, rollRandomWeapon } from "./data.js?v=20261226c";
+import { Renderer3D } from "./renderer3d.js?v=20261226c";
+import { audio } from "./audio.js?v=20261226c";
 
 const SPLINE_SAMPLES = 560;
 
@@ -220,7 +220,9 @@ export class OverdriveGame {
     if (m === "countdown" || m === "racing" || m === "paused") {
       const laps = this.trackDef?.laps || 3;
       const finalLap = !!(this.player && !this.player.finished && this.player.lap >= laps);
-      audio.setMusicScene("race", { paused: m === "paused", finalLap });
+      const idx = this.trackDef && typeof this.trackDef.index === "number" ? this.trackDef.index : 0;
+      // Tracks 1-5 (Amateur/Club) -> Backyard Blitz; Tracks 6-10 (Championship/Pro/Master) -> Pro Circuit.
+      audio.setMusicScene(idx >= 5 ? "race_pro_circuit" : "race_backyard_blitz", { paused: m === "paused", finalLap });
     } else {
       audio.setMusicScene("menu");
     }
@@ -237,9 +239,12 @@ export class OverdriveGame {
     this._setupRace(trackDef, carDef, upgrades, false);
     this.mode = "countdown";
     this.countdownTimer = 2.6;
-    this.lastCountdownNum = 4;
+    this.lastCountdownNum = 3; // "3" is announced here; don't repeat it on the first update tick
     this.cb.onCountdown("3");
     audio.playCountdown(false);
+    audio.playAnnouncer("count_3", { priority: 3 });
+    this._prevRank = null;
+    this._leadAlt = false;
   }
 
   pause() {
@@ -862,6 +867,15 @@ export class OverdriveGame {
     }
     if (target.isPlayer) this.shake = Math.max(this.shake, 9);
 
+    // Announcer: player's weapon connects with a rival / player takes a big hit.
+    if (this.mode === "racing" && attacker && attacker !== target) {
+      if (attacker.isPlayer && !target.isPlayer) {
+        audio.playAnnouncer("direct_hit", { priority: 1, cooldownMs: 4200 });
+      } else if (target.isPlayer && spinSec > 0) {
+        audio.playAnnouncer("wipeout", { priority: 1, cooldownMs: 4500 });
+      }
+    }
+
     if (target.hp <= 0) {
       target.hp = target.phys.maxHp;
       target.stunTimer = 1.5;
@@ -932,11 +946,13 @@ export class OverdriveGame {
         this.lastCountdownNum = num;
         this.cb.onCountdown(String(num));
         audio.playCountdown(false);
+        audio.playAnnouncer("count_" + num, { priority: 3 });
       }
       if (this.countdownTimer <= 0) {
         this.mode = "racing";
         this.cb.onCountdown("GO!");
         audio.playCountdown(true);
+        audio.playAnnouncer("count_go", { priority: 3 });
         setTimeout(() => this.cb.onCountdown(null), 650);
       }
       this._updateCamera(dt);
@@ -1071,6 +1087,7 @@ export class OverdriveGame {
         if (c === o.owner && o.life > 13.1) continue;
         if (Math.hypot(c.x - o.x, c.y - o.y) < o.radius) {
           this._damageCar(c, 8, o.owner, 1.05);
+          if (c.isPlayer && o.owner !== c && this.mode === "racing") audio.playAnnouncer("wipeout", { priority: 1, cooldownMs: 4500 });
           this._spawnParticles(c.x, c.y, "#1e293b", 8, 90);
           this.oils.splice(i, 1);
           break;
@@ -1160,6 +1177,11 @@ export class OverdriveGame {
     if (this.mode === "racing" && this.player) {
       const sorted = this.getStandings();
       const rank = sorted.findIndex((c) => c === this.player) + 1;
+      if (rank === 1 && this._prevRank && this._prevRank > 1 && this.raceTime > 3 && !this.player.finished) {
+        audio.playAnnouncer(this._leadAlt ? "first_place" : "lead_taken", { priority: 1, cooldownMs: 5000 });
+        this._leadAlt = !this._leadAlt;
+      }
+      this._prevRank = rank;
       const spd = Math.hypot(this.player.vx, this.player.vy);
       audio.updateEngine(spd / this.player.phys.maxSpeed, this.player.drifting, this.player.nitroActive, true);
       this.cb.onHudUpdate({
@@ -1236,6 +1258,13 @@ export class OverdriveGame {
 
       // Nitro boost
       car.nitroActive = (ctrl.nitro && car.nitro > 4 && ctrl.gas > 0) || car.ramTimer > 0;
+      {
+        const boosting = !!(ctrl.nitro && car.nitro > 4 && ctrl.gas > 0 && car.ramTimer <= 0);
+        if (car.isPlayer && boosting && !car._nitroWasBoosting && this.mode === "racing") {
+          audio.playAnnouncer("nitro", { priority: 1, cooldownMs: 9000 });
+        }
+        car._nitroWasBoosting = boosting;
+      }
       if (ctrl.nitro && car.nitro > 4 && ctrl.gas > 0 && car.ramTimer <= 0) {
         car.nitro = Math.max(0, car.nitro - 34 * dt);
       }
@@ -1371,6 +1400,7 @@ export class OverdriveGame {
             if (Math.random() < 0.35) this._spawnParticles(car.x, car.y, "#a8a29e", 1, 70);
           } else if (h.type === "oil" && car.stunTimer <= 0) {
             car.stunTimer = 0.85;
+            if (car.isPlayer && this.mode === "racing") audio.playAnnouncer("wipeout", { priority: 1, cooldownMs: 4500 });
             car.spinDir = Math.random() > 0.5 ? 1 : -1;
             car.vx *= 0.58;
             car.vy *= 0.58;
@@ -1446,6 +1476,7 @@ export class OverdriveGame {
         } else if (car.isPlayer) {
           const isFinal = car.lap === this.trackDef.laps;
           audio.playLap(isFinal);
+          if (isFinal) audio.playAnnouncer("final_lap", { priority: 3 });
           this.bannerTimer = 1.8;
           this.cb.onBanner(isFinal ? "FINAL LAP!" : `LAP ${car.lap} / ${this.trackDef.laps}`);
         }
@@ -1461,6 +1492,7 @@ export class OverdriveGame {
     audio.playVictory();
     const standings = this.getStandings();
     const place = standings.findIndex((c) => c === this.player) + 1;
+    audio.playAnnouncer(place === 1 ? "win" : place <= 3 ? "podium" : "finish", { priority: 3 });
     const placementCash = this.trackDef.purse[Math.min(place - 1, this.trackDef.purse.length - 1)] || 50;
     const koCash = this.player.kos * 75;
     const driftCash = this.player.driftBonusCount * 35;

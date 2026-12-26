@@ -2,7 +2,7 @@
 // Merges static Mesh descendants into one mesh per material, baking transforms
 // relative to `root`. Subtrees flagged userData.dynamic (wheels, steering pivots,
 // antenna, nitro flames, shields, animated crates) are left untouched.
-import * as THREE from "../lib/three.module.min.js?v=20261226b";
+import * as THREE from "../lib/three.module.min.js?v=20261226c";
 
 const _rel = new THREE.Matrix4();
 const _inv = new THREE.Matrix4();

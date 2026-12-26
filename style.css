@@ -1742,3 +1742,23 @@ body.touch-active .weapon-hint {
   .track-thumb { min-height: 26px; }
   .standing-row { font-size: 9.5px; padding: 1px 5px; }
 }
+
+/* Pause: Race Announcer row (matches the steering toggle row) */
+.announcer-row {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.announcer-btn .steer-mode-pill {
+  background: rgba(244, 114, 182, 0.2);
+  border-color: rgba(249, 168, 212, 0.65);
+  color: #fce7f3;
+}
+.announcer-btn.is-off .steer-mode-pill {
+  background: rgba(148, 163, 184, 0.18);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #cbd5e1;
+}
