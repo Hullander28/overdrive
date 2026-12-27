@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261226g";
-import { Renderer3D } from "./renderer3d.js?v=20261226g";
-import { audio } from "./audio.js?v=20261226g";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261227a";
+import { Renderer3D } from "./renderer3d.js?v=20261227a";
+import { audio } from "./audio.js?v=20261227a";
 
 const SPLINE_SAMPLES = 560;
 
@@ -162,7 +162,7 @@ export class OverdriveGame {
       if ((code === "KeyE" || code === "KeyF" || code === "Enter") && this.mode === "racing") {
         this.firePlayerWeapon();
       }
-      if ((code === "Escape" || code === "KeyP") && (this.mode === "racing" || this.mode === "paused")) {
+      if ((code === "Escape" || code === "KeyP") && (this.mode === "racing" || this.mode === "countdown" || this.mode === "paused")) {
         this.cb.onTogglePause();
       }
     });
@@ -248,6 +248,7 @@ export class OverdriveGame {
     audio.playAnnouncer("count_3", { priority: 3 });
     this._prevRank = null;
     this._leadAlt = false;
+    this._emitHudUpdate();
   }
 
   pause() {
@@ -656,7 +657,7 @@ export class OverdriveGame {
       this.prevPadFire = padFire;
 
       const padPause = !!pad.buttons[9]?.pressed;
-      if (padPause && !this.prevPadPause && (this.mode === "racing" || this.mode === "paused")) {
+      if (padPause && !this.prevPadPause && (this.mode === "racing" || this.mode === "countdown" || this.mode === "paused")) {
         this.cb.onTogglePause();
       }
       this.prevPadPause = padPause;
@@ -993,6 +994,7 @@ export class OverdriveGame {
         }, 650);
       }
       this._updateCamera(dt);
+      this._emitHudUpdate();
       return;
     }
 
@@ -1223,21 +1225,28 @@ export class OverdriveGame {
       this._prevRank = rank;
       const spd = Math.hypot(this.player.vx, this.player.vy);
       audio.updateEngine(spd / this.player.phys.maxSpeed, this.player.drifting, this.player.nitroActive, true);
-      this.cb.onHudUpdate({
-        pos: rank,
-        total: this.cars.length,
-        lap: Math.min(this.player.lap, this.trackDef.laps),
-        totalLaps: this.trackDef.laps,
-        time: this.raceTime,
-        hpPct: Math.max(0, (this.player.hp / this.player.phys.maxHp) * 100),
-        nitroPct: Math.max(0, Math.min(100, this.player.nitro)),
-        drifting: this.player.drifting,
-        weapon: this.player.weapon,
-        weaponCharges: this.player.weaponCharges,
-      });
+      this._emitHudUpdate(rank);
     } else {
       audio.updateEngine(0, false, false, false);
     }
+  }
+
+  _emitHudUpdate(rankHint) {
+    if (!this.player || !this.cb || typeof this.cb.onHudUpdate !== "function") return;
+    const sorted = this.getStandings();
+    const rank = rankHint || (sorted.findIndex((c) => c === this.player) + 1);
+    this.cb.onHudUpdate({
+      pos: Math.max(1, rank),
+      total: this.cars.length,
+      lap: Math.min(this.player.lap, this.trackDef.laps),
+      totalLaps: this.trackDef.laps,
+      time: this.raceTime,
+      hpPct: Math.max(0, (this.player.hp / this.player.phys.maxHp) * 100),
+      nitroPct: Math.max(0, Math.min(100, this.player.nitro)),
+      drifting: this.player.drifting,
+      weapon: this.player.weapon,
+      weaponCharges: this.player.weaponCharges,
+    });
   }
 
   _updateCar(car, dt) {
@@ -1537,11 +1546,22 @@ export class OverdriveGame {
       }
     }
 
-    // Sequential 8-gate checkpoint progression
+    // Sequential 8-gate checkpoint progression.
+    // Only count gates while the car is traveling forward along the spline so
+    // reversing (0→2→4→6 via the old +2 skip) cannot complete a lap backwards.
     const gate = Math.floor((bestIdx / SPLINE_SAMPLES) * 8);
-    if (gate === car.checkpointStage + 1 || (gate === car.checkpointStage + 2 && gate < 8)) {
+    let splineDelta = bestIdx - prevIdx;
+    if (splineDelta > SPLINE_SAMPLES / 2) splineDelta -= SPLINE_SAMPLES;
+    if (splineDelta < -SPLINE_SAMPLES / 2) splineDelta += SPLINE_SAMPLES;
+    const alongVel = car.vx * ns.tx + car.vy * ns.ty;
+    const alongHead = Math.cos(car.angle) * ns.tx + Math.sin(car.angle) * ns.ty;
+    const progressingForward = splineDelta > 0;
+    // Allow a brief bounce / drift as long as the car is not clearly reversing.
+    const facingOrMovingForward = alongVel > 6 || (alongVel >= -2 && alongHead > 0.05);
+
+    if (progressingForward && facingOrMovingForward && (gate === car.checkpointStage + 1 || (gate === car.checkpointStage + 2 && gate < 8))) {
       car.checkpointStage = gate;
-    } else if (car.checkpointStage >= 6 && gate === 0) {
+    } else if (progressingForward && facingOrMovingForward && car.checkpointStage >= 6 && gate === 0) {
       car.checkpointStage = 0;
       car.lap += 1;
       if (this.mode === "racing" && !car.finished) {
