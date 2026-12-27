@@ -1,10 +1,10 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261226g";
-import { renderCarPreview } from "./cars.js?v=20261226g";
-import { getGaragePreviewDebug } from "./cars3d.js?v=20261226g";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261226g";
-import { audio } from "./audio.js?v=20261226g";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261227a";
+import { renderCarPreview } from "./cars.js?v=20261227a";
+import { getGaragePreviewDebug } from "./cars3d.js?v=20261227a";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261227a";
+import { audio } from "./audio.js?v=20261227a";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -270,6 +270,31 @@ function hideAllScreens() {
   els.screenTournaments.classList.add("hidden");
   els.screenTrophies.classList.add("hidden");
   if (garageRaf) { cancelAnimationFrame(garageRaf); garageRaf = null; }
+}
+
+function returnToPausedRace() {
+  hideAllScreens();
+  els.hud.classList.remove("hidden");
+  els.screenPause.classList.remove("hidden");
+  if (game.mode !== "paused") game.pause();
+  updateHudCupBadge();
+  syncAudioAndTouch();
+}
+
+function garageBack() {
+  if (garageReturnTo === "pause" && (game.mode === "paused" || game.mode === "racing" || game.mode === "countdown")) {
+    garageReturnTo = null;
+    returnToPausedRace();
+    return;
+  }
+  if (garageReturnTo === "cupResults" && cupState && lastCupResultsRender) {
+    garageReturnTo = null;
+    hideAllScreens();
+    els.screenResults.classList.remove("hidden");
+    return;
+  }
+  garageReturnTo = null;
+  showTitle();
 }
 
 function showTitle() {
@@ -731,6 +756,7 @@ function launchRace(trackId, opts = {}) {
   syncAudioAndTouch();
   const carId = cupState ? cupState.carId : save.selectedCar;
   game.startRace(trackId, carId, save.upgrades, getCarCustom(carId));
+  pauseIfPortraitDuringRace();
 }
 
 function updateHudCupBadge() {
@@ -772,6 +798,26 @@ window.addEventListener("blur", () => {
   if (isTouchDevice()) pauseForBackground();
 });
 
+// Portrait phones show a CSS rotate overlay; freeze the race so the clock and AI
+// cannot keep running behind it. Resume stays manual after rotating back.
+function portraitRotateOverlayActive() {
+  try {
+    return window.matchMedia("(orientation: portrait) and (max-width: 600px)").matches;
+  } catch {
+    return window.innerWidth <= 600 && window.innerHeight > window.innerWidth;
+  }
+}
+function pauseIfPortraitDuringRace() {
+  if (portraitRotateOverlayActive()) pauseForBackground();
+}
+window.addEventListener("resize", pauseIfPortraitDuringRace);
+window.addEventListener("orientationchange", pauseIfPortraitDuringRace);
+try {
+  const portraitMq = window.matchMedia("(orientation: portrait) and (max-width: 600px)");
+  if (portraitMq.addEventListener) portraitMq.addEventListener("change", pauseIfPortraitDuringRace);
+  else if (portraitMq.addListener) portraitMq.addListener(pauseIfPortraitDuringRace);
+} catch {}
+
 // Android hardware Back (called by the native wrapper) + browser history Back.
 // Returns true when the press was handled in-game, false when the app may exit/minimize.
 function visible(el) { return !!el && !el.classList.contains("hidden"); }
@@ -786,7 +832,7 @@ window.__overdriveBack = () => {
     return true;
   }
   if (visible(els.screenGarage)) {
-    document.getElementById("btn-garage-back").click();
+    garageBack();
     return true;
   }
   if (visible(els.screenTrophies)) {
@@ -1249,7 +1295,7 @@ const game = new OverdriveGame(els.canvas, els.minimap, {
 // Wire UI Buttons
 document.getElementById("btn-quick-race").addEventListener("click", () => { audio.playClick(); launchRace(currentTrackId); });
 document.getElementById("btn-open-tracks").addEventListener("click", () => { audio.playClick(); showTrackSelect(); });
-document.getElementById("btn-open-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
+document.getElementById("btn-open-garage").addEventListener("click", () => { audio.playClick(); garageReturnTo = "title"; showGarage(); });
 document.getElementById("btn-open-tournaments").addEventListener("click", () => { audio.playClick(); showTournaments(); });
 document.getElementById("btn-tournaments-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
 document.getElementById("btn-tournaments-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tournaments"); });
@@ -1271,14 +1317,7 @@ els.btnResultsQuitCup.addEventListener("click", () => {
 document.getElementById("btn-tracks-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
 document.getElementById("btn-garage-back").addEventListener("click", () => {
   audio.playClick();
-  if (garageReturnTo === "cupResults" && cupState && lastCupResultsRender) {
-    garageReturnTo = null;
-    hideAllScreens();
-    els.screenResults.classList.remove("hidden");
-    return;
-  }
-  garageReturnTo = null;
-  showTitle();
+  garageBack();
 });
 
 document.getElementById("btn-pause-hud").addEventListener("click", () => { audio.playClick(); togglePause(); });
@@ -1393,7 +1432,7 @@ document.getElementById("btn-restart").addEventListener("click", () => {
   if (cupState && !cupState.final) launchCupRace();
   else launchRace(currentTrackId);
 });
-document.getElementById("btn-pause-garage").addEventListener("click", () => { audio.playClick(); showGarage(); });
+document.getElementById("btn-pause-garage").addEventListener("click", () => { audio.playClick(); garageReturnTo = "pause"; showGarage(); });
 document.getElementById("btn-exit-menu").addEventListener("click", () => { audio.playClick(); quitCup(); showTitle(); });
 
 els.btnResultsNext.addEventListener("click", () => {
@@ -1538,6 +1577,8 @@ window.OVERDRIVE_DEBUG = {
       weapon: game.player.weapon,
       weaponCharges: game.player.weaponCharges,
       lap: game.player.lap,
+      checkpointStage: game.player.checkpointStage,
+      nearestIdx: game.player.nearestIdx,
       hp: game.player.hp,
       z: Math.round(game.player.z),
     } : null,
@@ -1575,6 +1616,7 @@ window.OVERDRIVE_DEBUG = {
     syncAudioAndTouch();
   },
   musicDebug: () => audio.getMusicDebug(),
+  isMuted: () => !!audio.muted,
   announcerDebug: () => audio.getAnnouncerDebug(),
   playAnnouncer: (k, o) => audio.playAnnouncer(k, o),
   armWeapon: (wId) => {
@@ -1617,4 +1659,5 @@ window.OVERDRIVE_DEBUG = {
 
 // Boot!
 game.startLoop();
+syncAudioAndTouch();
 showTitle();

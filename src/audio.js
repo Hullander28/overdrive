@@ -98,12 +98,23 @@ class AudioEngine {
 
   setMuted(m) {
     this.muted = !!m;
+    if (this.ctx && this.masterGain && !this._suspendedByLifecycle) {
+      const t = this.ctx.currentTime;
+      try {
+        this.masterGain.gain.cancelScheduledValues(t);
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 1, t, 0.03);
+      } catch {}
+    }
     if (this.motorGain && this.ctx) {
       this.motorGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
     }
     if (this.driftGain && this.ctx) {
       this.driftGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
     }
+    if (this.muted) {
+      try { this._stopAnnouncer(); } catch {}
+    }
+    this._applyMusicGain(0.06);
   }
 
   ensureContext() {
@@ -294,7 +305,7 @@ class AudioEngine {
     if (this.masterGain) {
       try {
         this.masterGain.gain.cancelScheduledValues(t);
-        this.masterGain.gain.setTargetAtTime(1, t, 0.03);
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 1, t, 0.03);
       } catch {}
     }
     if (this.announcerGain) {
@@ -480,7 +491,7 @@ class AudioEngine {
   }
 
   _musicTargetGain() {
-    if (!this.musicEnabled || !this.musicUnlocked || !this.musicCurrent) return 0;
+    if (this.muted || !this.musicEnabled || !this.musicUnlocked || !this.musicCurrent) return 0;
     const menu = this.musicCurrent === "menu_sunlit_garage" || this.musicCurrent === "menu";
     // Mastered tracks sit around -13.5 LUFS; keep them under the SFX and announcer.
     let base = this.musicEngine === "synth" ? (menu ? 0.18 : 0.21) : (menu ? 0.5 : 0.56);
@@ -691,7 +702,7 @@ class AudioEngine {
    */
   playAnnouncer(key, opts = {}) {
     if (!ANNOUNCER_FILES[key]) return false;
-    if (!this.announcerEnabled || !this.musicUnlocked) return false;
+    if (this.muted || !this.announcerEnabled || !this.musicUnlocked) return false;
     if (this._suspendedByLifecycle || this._isBackgrounded()) return false;
     if (!this.ensureContext()) return false;
     const high = ANNOUNCER_HIGH.has(key);

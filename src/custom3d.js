@@ -2,8 +2,8 @@
 // Recolors the car's existing body material(s) and blends a cached procedural
 // CanvasTexture livery inside the body shader using body-space coordinates,
 // so customization adds zero extra meshes and zero extra draw calls.
-import * as THREE from "../lib/three.module.min.js?v=20261226g";
-import { getPaintById, getLiveryById } from "./data.js?v=20261226g";
+import * as THREE from "../lib/three.module.min.js?v=20261227a";
+import { getPaintById, getLiveryById } from "./data.js?v=20261227a";
 
 const liveryTexCache = new Map();
 
