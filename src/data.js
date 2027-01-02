@@ -33,6 +33,171 @@ export const LIVERIES = [
 export function getPaintById(id) { return PAINTS.find((p) => p.id === id) || PAINTS[0]; }
 export function getLiveryById(id) { return LIVERIES.find((l) => l.id === id) || LIVERIES[0]; }
 
+// 5 Premium Pro Car Skins — $1.99 each (non-consumable IAP), unlocked globally & equippable on any unlocked car.
+export const PREMIUM_SKINS = [
+  {
+    id: "chrome_thunder",
+    productId: "skin_chrome_thunder",
+    name: "Chrome Thunder",
+    short: "CHROME",
+    desc: "Mirror-chrome body with electric cyan lightning bolts.",
+    fallbackPrice: "$1.99",
+    color: "#e2e8f0",
+    accent: "#00e5ff",
+    secondary: "#0284c7",
+    roughness: 0.16,
+    metalness: 0.50,
+    clearcoat: 1.0,
+    liveryMode: 4,
+    swatchGradient: "linear-gradient(135deg, #f8fafc 0%, #94a3b8 42%, #00e5ff 55%, #0284c7 100%)",
+  },
+  {
+    id: "inferno_flame",
+    productId: "skin_inferno_flame",
+    name: "Inferno Flame",
+    short: "INFERNO",
+    desc: "Deep gloss obsidian with blazing hot-rod flames.",
+    fallbackPrice: "$1.99",
+    color: "#18181b",
+    accent: "#ff5a00",
+    secondary: "#facc15",
+    roughness: 0.14,
+    metalness: 0.55,
+    clearcoat: 1.0,
+    liveryMode: 5,
+    swatchGradient: "linear-gradient(135deg, #18181b 0%, #27272a 40%, #ff5a00 68%, #facc15 100%)",
+  },
+  {
+    id: "hazard_camo",
+    productId: "skin_hazard_camo",
+    name: "Hazard Digital Camo",
+    short: "HAZARD",
+    desc: "Tactical olive-slate with digital camo & caution stripes.",
+    fallbackPrice: "$1.99",
+    color: "#2f3b2c",
+    accent: "#f59e0b",
+    secondary: "#18181b",
+    roughness: 0.62,
+    metalness: 0.25,
+    clearcoat: 0.0,
+    liveryMode: 6,
+    swatchGradient: "linear-gradient(135deg, #2f3b2c 0%, #4b5563 45%, #f59e0b 62%, #18181b 100%)",
+  },
+  {
+    id: "cyber_pulse",
+    productId: "skin_cyber_pulse",
+    name: "Cyber Pulse",
+    short: "CYBER",
+    desc: "Iridescent midnight violet with neon magenta circuit stripes.",
+    fallbackPrice: "$1.99",
+    color: "#2e1065",
+    accent: "#ec4899",
+    secondary: "#38bdf8",
+    roughness: 0.18,
+    metalness: 0.48,
+    clearcoat: 1.0,
+    liveryMode: 7,
+    swatchGradient: "linear-gradient(135deg, #1e1b4b 0%, #4c1d95 42%, #ec4899 72%, #38bdf8 100%)",
+  },
+  {
+    id: "royal_gold",
+    productId: "skin_royal_gold",
+    name: "Royal Gold Apex",
+    short: "ROYAL GOLD",
+    desc: "Championship royal blue metallic with 24K gold chevrons.",
+    fallbackPrice: "$1.99",
+    color: "#1d4ed8",
+    accent: "#fbbf24",
+    secondary: "#fef08a",
+    roughness: 0.18,
+    metalness: 0.50,
+    clearcoat: 1.0,
+    liveryMode: 8,
+    swatchGradient: "linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 48%, #f59e0b 75%, #fef08a 100%)",
+  },
+];
+
+export function getPremiumSkinById(id) {
+  return PREMIUM_SKINS.find((s) => s.id === id) || null;
+}
+
+export function getPremiumSkinByProductId(productId) {
+  return PREMIUM_SKINS.find((s) => s.productId === productId) || null;
+}
+
+// Unified In-App Purchase product catalog (identical IDs across Google Play & App Store Connect)
+export const IAP_PRODUCTS = [
+  {
+    id: "remove_ads",
+    kind: "non_consumable",
+    category: "featured",
+    title: "Remove Ads",
+    subtitle: "No more interstitial ads — race nonstop.",
+    fallbackPrice: "$6.99",
+    badge: "POPULAR",
+    icon: "🚫",
+  },
+  {
+    id: "unlock_all_pack",
+    kind: "non_consumable",
+    category: "featured",
+    title: "Unlock All Cars & Tracks",
+    subtitle: "Instant access to all 10 RC rigs & all 10 circuits.",
+    fallbackPrice: "$2.99",
+    badge: "ALL ACCESS",
+    icon: "🔓",
+  },
+  {
+    id: "cash_pack_small",
+    kind: "consumable",
+    category: "cash",
+    title: "$2,500 Cash",
+    subtitle: "Starter boost for upgrades & paint.",
+    fallbackPrice: "$0.99",
+    cashAmount: 2500,
+    badge: "",
+    icon: "💵",
+  },
+  {
+    id: "cash_pack_medium",
+    kind: "consumable",
+    category: "cash",
+    title: "$6,000 Cash",
+    subtitle: "Unlock pro rigs & Tier 3 upgrades faster.",
+    fallbackPrice: "$1.99",
+    cashAmount: 6000,
+    badge: "+20% VALUE",
+    icon: "💰",
+  },
+  {
+    id: "cash_pack_large",
+    kind: "consumable",
+    category: "cash",
+    title: "$18,000 Cash",
+    subtitle: "Build and max out your dream RC fleet.",
+    fallbackPrice: "$4.99",
+    cashAmount: 18000,
+    badge: "BEST VALUE",
+    icon: "🏆",
+  },
+  ...PREMIUM_SKINS.map((s) => ({
+    id: s.productId,
+    kind: "non_consumable",
+    category: "skin",
+    skinId: s.id,
+    title: s.name,
+    subtitle: s.desc,
+    fallbackPrice: s.fallbackPrice,
+    badge: "PRO SKIN",
+    icon: "🎨",
+  })),
+];
+
+export function getIapProductById(id) {
+  return IAP_PRODUCTS.find((p) => p.id === id) || null;
+}
+
+
 export const CARS = [
   {
     id: "stinger",

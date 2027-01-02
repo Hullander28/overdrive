@@ -1,8 +1,8 @@
 // Overdrive — 60fps Fixed-Timestep RC Combat Racer Engine
 
-import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20261227a";
-import { Renderer3D } from "./renderer3d.js?v=20261227a";
-import { audio } from "./audio.js?v=20261227a";
+import { CARS, TRACKS, WEAPONS, WORLD_W, WORLD_H, AI_DIFFICULTY, getCarById, getTrackById, getUpgradedCarStats, rollRandomWeapon } from "./data.js?v=20270101a";
+import { Renderer3D } from "./renderer3d.js?v=20270101a";
+import { audio } from "./audio.js?v=20270101a";
 
 const SPLINE_SAMPLES = 560;
 

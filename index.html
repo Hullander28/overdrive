@@ -9,7 +9,7 @@
   <title>OVERDRIVE — Miniature RC Combat Racer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f59e0b'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='20'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./style.css?v=20261227a" />
+  <link rel="stylesheet" href="./style.css?v=20270101a" />
 </head>
 <body>
   <div id="rotate-overlay" role="dialog" aria-label="Rotate to landscape">
@@ -131,6 +131,7 @@
           <button id="btn-open-tracks" class="btn btn-secondary">TRACKS (10)</button>
           <button id="btn-open-garage" class="btn btn-accent">GARAGE</button>
           <button id="btn-open-tournaments" class="btn btn-cup">🏆 TOURNAMENTS</button>
+          <button id="btn-open-shop" class="btn btn-shop hidden">🛒 SHOP</button>
           <button id="btn-mute-title" class="btn btn-ghost" aria-label="Toggle Sound">🔊 MUTE</button>
         </div>
         <div class="controls-strip">
@@ -162,7 +163,10 @@
         <div class="panel-header">
           <button id="btn-garage-back" class="btn btn-ghost btn-sm">← BACK</button>
           <h2>RC GARAGE &amp; UPGRADES</h2>
-          <div class="header-cash">$<span id="garage-cash">0</span></div>
+          <div class="header-right-group">
+            <button id="btn-garage-shop" class="btn btn-shop btn-sm hidden">🛒 SHOP</button>
+            <div class="header-cash">$<span id="garage-cash">0</span></div>
+          </div>
         </div>
         <div class="garage-body">
           <div class="garage-left">
@@ -198,7 +202,11 @@
               <div id="garage-paint-grid" class="paint-grid"></div>
               <div class="section-label">LIVERY / STRIPES</div>
               <div id="garage-livery-row" class="livery-row"></div>
-              <div id="garage-paint-action" class="paint-action-row"></div>
+              <div id="garage-skins-section" class="paint-skins-section hidden">
+                  <div class="paint-section-label">PRO SKINS <span class="pro-skin-tag">SHOP</span></div>
+                  <div id="garage-skins-grid" class="paint-grid skins-grid"></div>
+                </div>
+                <div id="garage-paint-action" class="paint-action-row"></div>
             </div>
           </div>
         </div>
@@ -233,6 +241,35 @@
         <div id="cup-trophy-grid" class="cup-trophy-grid"></div>
         <div class="trophy-section-label">TRACK TROPHIES <span id="track-trophy-count"></span></div>
         <div id="track-trophy-grid" class="track-trophy-grid"></div>
+      </div>
+    </div>
+
+    <!-- PRO SHOP SCREEN -->
+    <div id="screen-shop" class="screen overlay-screen hidden">
+      <div class="panel-shell shop-shell">
+        <div class="panel-header shop-header">
+          <button id="btn-shop-back" class="btn btn-ghost btn-sm">← BACK</button>
+          <h2>PRO SHOP</h2>
+          <div class="header-right-group">
+            <button id="btn-shop-restore" class="btn btn-ghost btn-sm shop-restore-btn">↻ RESTORE</button>
+            <div class="header-cash">$<span id="shop-cash">0</span></div>
+          </div>
+        </div>
+        <div id="shop-status" class="shop-status hidden" role="status" aria-live="polite"></div>
+        <div class="shop-body">
+          <section class="shop-section">
+            <div class="shop-section-title">FEATURED PACKS</div>
+            <div id="shop-featured-grid" class="shop-grid shop-grid-featured"></div>
+          </section>
+          <section class="shop-section">
+            <div class="shop-section-title">CASH PACKS</div>
+            <div id="shop-cash-grid" class="shop-grid shop-grid-cash"></div>
+          </section>
+          <section class="shop-section">
+            <div class="shop-section-title">PRO CAR SKINS <span class="shop-section-sub">EQUIP ON ANY UNLOCKED CAR IN GARAGE</span></div>
+            <div id="shop-skins-grid" class="shop-grid shop-grid-skins"></div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -303,6 +340,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/ui.js?v=20261227a"></script>
+  <script type="module" src="./src/ui.js?v=20270101a"></script>
 </body>
 </html>

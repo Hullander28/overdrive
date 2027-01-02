@@ -1,10 +1,11 @@
 // Overdrive — UI State, Save Persistence, Track Select, Garage, HUD, and Touch Controls
 
-import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, trophyForPlace } from "./data.js?v=20261227a";
-import { renderCarPreview } from "./cars.js?v=20261227a";
-import { getGaragePreviewDebug } from "./cars3d.js?v=20261227a";
-import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20261227a";
-import { audio } from "./audio.js?v=20261227a";
+import { CARS, TRACKS, WEAPONS, UPGRADE_DEFS, UPGRADE_MAX_TIER, UPGRADE_TIER_COSTS, PAINTS, LIVERIES, PREMIUM_SKINS, IAP_PRODUCTS, CUPS, POINTS_TABLE, TROPHY_RANK, getCarById, getTrackById, getCupById, getPremiumSkinById, getIapProductById, trophyForPlace } from "./data.js?v=20270101a";
+import { initIap, onIapChange, getIapState, isBillingAvailable, isProductOwned, getProductPrice, seedOwnedFromSave, purchaseIapProduct, restoreIapPurchases, setShopStatus } from "./iap.js?v=20270101a";
+import { renderCarPreview } from "./cars.js?v=20270101a";
+import { getGaragePreviewDebug } from "./cars3d.js?v=20270101a";
+import { OverdriveGame, buildTrackGeometry } from "./game.js?v=20270101a";
+import { audio } from "./audio.js?v=20270101a";
 
 const SAVE_KEY = "overdrive_save_v1";
 
@@ -25,6 +26,9 @@ function defaultSave() {
     unlockedLiveries: ["stock"],
     carPaint: {},
     carLivery: {},
+    carSkin: {},
+    ownedIapProducts: [],
+    appliedTransactions: [],
   };
 }
 
@@ -44,9 +48,11 @@ function sanitizeSave(parsed) {
   merged.unlockedCars = stringArray(parsed.unlockedCars ?? out.unlockedCars, out.unlockedCars);
   merged.unlockedPaints = stringArray(parsed.unlockedPaints ?? out.unlockedPaints, out.unlockedPaints);
   merged.unlockedLiveries = stringArray(parsed.unlockedLiveries ?? out.unlockedLiveries, out.unlockedLiveries);
+  merged.ownedIapProducts = stringArray(parsed.ownedIapProducts ?? out.ownedIapProducts, out.ownedIapProducts);
+  merged.appliedTransactions = stringArray(parsed.appliedTransactions ?? out.appliedTransactions, out.appliedTransactions).slice(-200);
   if (!merged.unlockedTracks.includes("patio")) merged.unlockedTracks.unshift("patio");
   if (!merged.unlockedCars.includes("stinger")) merged.unlockedCars.unshift("stinger");
-  for (const k of ["bestFinishes", "trackTrophies", "cupTrophies", "upgrades", "carPaint", "carLivery", "carCustom"]) {
+  for (const k of ["bestFinishes", "trackTrophies", "cupTrophies", "upgrades", "carPaint", "carLivery", "carSkin", "carCustom"]) {
     if (k in merged || k === "carCustom") {
       if (k === "carCustom" && !(k in parsed)) continue;
       merged[k] = isPlainObject(parsed[k]) ? { ...parsed[k] } : (isPlainObject(out[k]) ? { ...out[k] } : {});
@@ -107,6 +113,9 @@ function migrateGarageCustom() {
   if (!save.unlockedLiveries.includes("stock")) save.unlockedLiveries.unshift("stock");
   if (!save.carPaint || typeof save.carPaint !== "object") save.carPaint = {};
   if (!save.carLivery || typeof save.carLivery !== "object") save.carLivery = {};
+  if (!save.carSkin || typeof save.carSkin !== "object") save.carSkin = {};
+  if (!Array.isArray(save.ownedIapProducts)) save.ownedIapProducts = [];
+  if (!Array.isArray(save.appliedTransactions)) save.appliedTransactions = [];
 }
 migrateGarageCustom();
 
@@ -114,12 +123,21 @@ function getCarUpgrades(carId) {
   const u = save.upgrades[carId] || {};
   return { engine: u.engine || 0, tires: u.tires || 0, nitro: u.nitro || 0, armor: u.armor || 0 };
 }
+function isSkinOwned(skin) {
+  return !!(skin && (save.ownedIapProducts.includes(skin.productId) || isProductOwned(skin.productId)));
+}
 function getCarCustom(carId) {
+  const skId = save.carSkin && save.carSkin[carId];
+  const sk = skId ? getPremiumSkinById(skId) : null;
+  if (sk && isSkinOwned(sk)) {
+    return { paintId: "stock", liveryId: "stock", skinId: sk.id };
+  }
   const p = save.carPaint[carId];
   const l = save.carLivery[carId];
   return {
     paintId: p && save.unlockedPaints.includes(p) ? p : "stock",
     liveryId: l && save.unlockedLiveries.includes(l) ? l : "stock",
+    skinId: null,
   };
 }
 function persist() {
@@ -148,6 +166,16 @@ const els = {
   screenResults: document.getElementById("screen-results"),
   screenTournaments: document.getElementById("screen-tournaments"),
   screenTrophies: document.getElementById("screen-trophies"),
+  screenShop: document.getElementById("screen-shop"),
+  btnOpenShop: document.getElementById("btn-open-shop"),
+  btnGarageShop: document.getElementById("btn-garage-shop"),
+  btnShopBack: document.getElementById("btn-shop-back"),
+  btnShopRestore: document.getElementById("btn-shop-restore"),
+  shopCash: document.getElementById("shop-cash"),
+  shopStatus: document.getElementById("shop-status"),
+  shopFeaturedGrid: document.getElementById("shop-featured-grid"),
+  shopCashGrid: document.getElementById("shop-cash-grid"),
+  shopSkinsGrid: document.getElementById("shop-skins-grid"),
   tournamentsCash: document.getElementById("tournaments-cash"),
   trophySummaryBar: document.getElementById("trophy-summary-bar"),
   cupsGrid: document.getElementById("cups-grid"),
@@ -217,13 +245,20 @@ let currentTrackId = "patio";
 let garageViewingCarId = save.selectedCar;
 let garageTab = "cars";
 // Preview of a locked paint/livery on the turntable (not yet bought)
-let garagePreview = { paintId: null, liveryId: null };
+let garagePreview = { paintId: null, liveryId: null, skinId: null };
 function garageShownCustom() {
   const eq = getCarCustom(garageViewingCarId);
-  return {
-    paintId: garagePreview.paintId || eq.paintId,
-    liveryId: garagePreview.liveryId || eq.liveryId,
-  };
+  if (garagePreview.skinId) {
+    return { paintId: "stock", liveryId: "stock", skinId: garagePreview.skinId };
+  }
+  if (garagePreview.paintId || garagePreview.liveryId) {
+    return {
+      paintId: garagePreview.paintId || eq.paintId,
+      liveryId: garagePreview.liveryId || eq.liveryId,
+      skinId: null,
+    };
+  }
+  return eq;
 }
 function celebratePurchase() {
   audio.playUpgrade();
@@ -269,6 +304,7 @@ function hideAllScreens() {
   els.screenResults.classList.add("hidden");
   els.screenTournaments.classList.add("hidden");
   els.screenTrophies.classList.add("hidden");
+  if (els.screenShop) els.screenShop.classList.add("hidden");
   if (garageRaf) { cancelAnimationFrame(garageRaf); garageRaf = null; }
 }
 
@@ -546,7 +582,7 @@ function renderGarage() {
     btn.addEventListener("click", () => {
       audio.playClick();
       garageViewingCarId = btn.dataset.car;
-      garagePreview = { paintId: null, liveryId: null };
+      garagePreview = { paintId: null, liveryId: null, skinId: null };
       renderGarage();
     });
   });
@@ -646,8 +682,8 @@ function renderPaintTab(car, unlocked) {
 
   grid.innerHTML = PAINTS.map((p) => {
     const owned = save.unlockedPaints.includes(p.id);
-    const isEq = eq.paintId === p.id;
-    const isShown = shown.paintId === p.id;
+    const isEq = !eq.skinId && eq.paintId === p.id;
+    const isShown = !shown.skinId && shown.paintId === p.id;
     const swatch = p.color || car.primary;
     return `
       <button type="button" class="paint-swatch ${isShown ? "active" : ""} ${isEq ? "equipped" : ""} ${owned ? "" : "locked"}" data-paint="${p.id}" ${unlocked ? "" : "disabled"} title="${p.name}">
@@ -660,8 +696,8 @@ function renderPaintTab(car, unlocked) {
 
   row.innerHTML = LIVERIES.map((l) => {
     const owned = save.unlockedLiveries.includes(l.id);
-    const isEq = eq.liveryId === l.id;
-    const isShown = shown.liveryId === l.id;
+    const isEq = !eq.skinId && eq.liveryId === l.id;
+    const isShown = !shown.skinId && shown.liveryId === l.id;
     return `
       <button type="button" class="livery-btn ${isShown ? "active" : ""} ${isEq ? "equipped" : ""} ${owned ? "" : "locked"}" data-livery="${l.id}" ${unlocked ? "" : "disabled"}>
         <span class="livery-icon livery-icon-${l.id}"></span>
@@ -671,16 +707,65 @@ function renderPaintTab(car, unlocked) {
     `;
   }).join("");
 
+  const skinsSection = document.getElementById("garage-skins-section");
+  const skinsGrid = document.getElementById("garage-skins-grid");
+  const anySkinOwned = PREMIUM_SKINS.some((s) => isSkinOwned(s));
+  const showSkins = isBillingAvailable() || anySkinOwned;
+  if (skinsSection && skinsGrid) {
+    skinsSection.classList.toggle("hidden", !showSkins);
+    if (showSkins) {
+      skinsGrid.innerHTML = PREMIUM_SKINS.map((s) => {
+        const owned = isSkinOwned(s);
+        const isEq = eq.skinId === s.id;
+        const isShown = shown.skinId === s.id;
+        const price = getProductPrice(s.productId);
+        return `
+          <button type="button" class="paint-swatch ${isShown ? "active" : ""} ${isEq ? "equipped" : ""} ${owned ? "" : "locked"}" data-skin="${s.id}" title="${s.name}">
+            <span class="swatch-chip" style="background:${s.swatchGradient}"></span>
+            <span class="swatch-name">${s.short}</span>
+            <span class="swatch-badge">${isEq ? "✓ ON" : owned ? "OWNED" : price}</span>
+          </button>
+        `;
+      }).join("");
+      skinsGrid.querySelectorAll("[data-skin]").forEach((btn) => {
+        btn.addEventListener("click", () => onSkinTap(car, unlocked, btn.dataset.skin));
+      });
+    }
+  }
+
+  const pendSkin = garagePreview.skinId ? getPremiumSkinById(garagePreview.skinId) : null;
   const pendPaint = garagePreview.paintId && !save.unlockedPaints.includes(garagePreview.paintId) ? PAINTS.find((p) => p.id === garagePreview.paintId) : null;
   const pendLiv = garagePreview.liveryId && !save.unlockedLiveries.includes(garagePreview.liveryId) ? LIVERIES.find((l) => l.id === garagePreview.liveryId) : null;
   const pend = pendLiv || pendPaint;
   if (!unlocked) {
     action.innerHTML = `<div class="paint-status">Preview only. Buy ${car.name} to upgrade &amp; customize it.</div>`;
+  } else if (pendSkin && !isSkinOwned(pendSkin)) {
+    const price = getProductPrice(pendSkin.productId);
+    action.innerHTML = `
+      <div class="paint-status">Previewing Pro Skin: <b>${pendSkin.name}</b></div>
+      <button type="button" id="btn-buy-pro-skin" class="btn btn-shop btn-sm">BUY &amp; EQUIP (${price})</button>
+      <button type="button" id="btn-cancel-preview" class="btn btn-ghost btn-sm">CANCEL</button>
+    `;
+    document.getElementById("btn-buy-pro-skin").addEventListener("click", async () => {
+      audio.playClick();
+      const res = await handleIapPurchase(pendSkin.productId);
+      if (res && res.purchased) {
+        save.carSkin[car.id] = pendSkin.id;
+        garagePreview = { paintId: null, liveryId: null, skinId: null };
+        persist();
+        renderGarage();
+      }
+    });
+    document.getElementById("btn-cancel-preview").addEventListener("click", () => {
+      audio.playClick();
+      garagePreview = { paintId: null, liveryId: null, skinId: null };
+      renderGarage();
+    });
   } else if (pend) {
     const afford = save.cash >= pend.cost;
     action.innerHTML = `
       <div class="paint-status">Previewing <b>${pend.name}</b></div>
-      <button type="button" id="btn-buy-custom" class="btn btn-primary btn-sm" data-kind="${pendLiv ? "livery" : "paint"}" data-id="${pend.id}" ${afford ? "" : "disabled"}>BUY &amp; EQUIP ($${pend.cost.toLocaleString()})${afford ? "" : ` · NEED $${(pend.cost - save.cash).toLocaleString()}`}</button>
+      <button type="button" id="btn-buy-custom" class="btn btn-primary btn-sm" data-kind="${pendLiv ? "livery" : "paint"}" data-id="${pend.id}" ${afford ? "" : "disabled"}>BUY &amp; EQUIP (${pend.cost.toLocaleString()})${afford ? "" : ` · NEED ${(pend.cost - save.cash).toLocaleString()}`}</button>
       <button type="button" id="btn-cancel-preview" class="btn btn-ghost btn-sm">CANCEL</button>
     `;
     document.getElementById("btn-buy-custom").addEventListener("click", (e) => {
@@ -689,9 +774,12 @@ function renderPaintTab(car, unlocked) {
     });
     document.getElementById("btn-cancel-preview").addEventListener("click", () => {
       audio.playClick();
-      garagePreview = { paintId: null, liveryId: null };
+      garagePreview = { paintId: null, liveryId: null, skinId: null };
       renderGarage();
     });
+  } else if (eq.skinId) {
+    const sk = getPremiumSkinById(eq.skinId);
+    action.innerHTML = `<div class="paint-status">${car.name}: <b>${sk ? sk.name : eq.skinId}</b> (Pro Skin)</div>`;
   } else {
     const pn = PAINTS.find((p) => p.id === eq.paintId);
     const ln = LIVERIES.find((l) => l.id === eq.liveryId);
@@ -706,11 +794,35 @@ function renderPaintTab(car, unlocked) {
   });
 }
 
+function onSkinTap(car, unlocked, skinId) {
+  const skin = getPremiumSkinById(skinId);
+  if (!skin) return;
+  if (!unlocked) {
+    garagePreview = { paintId: null, liveryId: null, skinId };
+    audio.playClick();
+    renderGarage();
+    return;
+  }
+  if (isSkinOwned(skin)) {
+    save.carSkin[car.id] = skin.id;
+    garagePreview = { paintId: null, liveryId: null, skinId: null };
+    persist();
+    audio.playClick();
+    renderGarage();
+    return;
+  }
+  garagePreview = { paintId: null, liveryId: null, skinId };
+  audio.playClick();
+  renderGarage();
+}
+
 function onCustomTap(car, unlocked, kind, id) {
   if (!unlocked) return;
   const list = kind === "paint" ? save.unlockedPaints : save.unlockedLiveries;
   const def = (kind === "paint" ? PAINTS : LIVERIES).find((x) => x.id === id);
   if (list.includes(id)) {
+    delete save.carSkin[car.id];
+    garagePreview.skinId = null;
     if (kind === "paint") { save.carPaint[car.id] = id; garagePreview.paintId = null; }
     else { save.carLivery[car.id] = id; garagePreview.liveryId = null; }
     persist();
@@ -835,7 +947,11 @@ window.__overdriveBack = () => {
     garageBack();
     return true;
   }
-  if (visible(els.screenTrophies)) {
+  if (els.screenShop && visible(els.screenShop)) {
+    shopBack();
+    return true;
+  }
+    if (visible(els.screenTrophies)) {
     document.getElementById("btn-trophies-back").click();
     return true;
   }
@@ -1297,6 +1413,220 @@ document.getElementById("btn-quick-race").addEventListener("click", () => { audi
 document.getElementById("btn-open-tracks").addEventListener("click", () => { audio.playClick(); showTrackSelect(); });
 document.getElementById("btn-open-garage").addEventListener("click", () => { audio.playClick(); garageReturnTo = "title"; showGarage(); });
 document.getElementById("btn-open-tournaments").addEventListener("click", () => { audio.playClick(); showTournaments(); });
+
+let shopReturnTo = "title";
+
+function syncShopVisibility() {
+  const avail = isBillingAvailable();
+  if (els.btnOpenShop) els.btnOpenShop.classList.toggle("hidden", !avail);
+  if (els.btnGarageShop) els.btnGarageShop.classList.toggle("hidden", !avail);
+  if (els.screenGarage && !els.screenGarage.classList.contains("hidden") && garageTab === "paint") {
+    renderGarage();
+  }
+  if (els.screenShop && !els.screenShop.classList.contains("hidden")) {
+    if (!avail) shopBack();
+    else renderShop();
+  }
+}
+
+function applyIapEntitlements(ownedList) {
+  if (!Array.isArray(ownedList) || ownedList.length === 0) return false;
+  let changed = false;
+  for (const id of ownedList) {
+    if (typeof id === "string" && id && !save.ownedIapProducts.includes(id)) {
+      save.ownedIapProducts.push(id);
+      changed = true;
+    }
+  }
+  if (save.ownedIapProducts.includes("unlock_all_pack")) {
+    for (const c of CARS) {
+      if (!save.unlockedCars.includes(c.id)) {
+        save.unlockedCars.push(c.id);
+        changed = true;
+      }
+    }
+    for (const t of TRACKS) {
+      if (!save.unlockedTracks.includes(t.id)) {
+        save.unlockedTracks.push(t.id);
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    persist();
+    refreshVisibleCashAndScreens();
+  }
+  return changed;
+}
+
+function grantCashPack(productId, transactionId) {
+  const prod = getIapProductById(productId);
+  if (!prod || !prod.cashAmount) return false;
+  const txKey = transactionId ? String(transactionId) : "";
+  if (txKey && save.appliedTransactions.includes(txKey)) return false;
+  save.cash += prod.cashAmount;
+  if (txKey) {
+    save.appliedTransactions.push(txKey);
+    if (save.appliedTransactions.length > 200) {
+      save.appliedTransactions = save.appliedTransactions.slice(-200);
+    }
+  }
+  persist();
+  celebratePurchase();
+  refreshVisibleCashAndScreens();
+  return true;
+}
+
+function refreshVisibleCashAndScreens() {
+  if (els.titleCash) els.titleCash.textContent = `${save.cash}`;
+  if (els.titleTracks) els.titleTracks.textContent = `${save.unlockedTracks.length} / ${TRACKS.length}`;
+  if (els.tracksCash) els.tracksCash.textContent = save.cash;
+  if (els.garageCash) els.garageCash.textContent = save.cash;
+  if (els.shopCash) els.shopCash.textContent = save.cash;
+  if (els.hudCashVal) els.hudCashVal.textContent = save.cash;
+  if (!els.screenTracks.classList.contains("hidden")) renderTrackCards();
+  if (!els.screenGarage.classList.contains("hidden")) renderGarage();
+  if (els.screenShop && !els.screenShop.classList.contains("hidden")) renderShop();
+}
+
+async function handleIapPurchase(productId) {
+  const res = await purchaseIapProduct(productId);
+  if (res && res.purchased) {
+    const prod = getIapProductById(productId);
+    if (prod && prod.kind === "consumable") {
+      grantCashPack(productId, res.transactionId);
+    } else {
+      applyIapEntitlements([productId]);
+      celebratePurchase();
+    }
+    if (els.screenShop && !els.screenShop.classList.contains("hidden")) renderShop();
+  }
+  return res;
+}
+
+function showShop(from = "title") {
+  if (!isBillingAvailable()) return;
+  shopReturnTo = from;
+  hideAllScreens();
+  els.hud.classList.add("hidden");
+  els.touchControls.classList.add("hidden");
+  document.body.classList.remove("touch-active");
+  setShopStatus("", "");
+  els.screenShop.classList.remove("hidden");
+  renderShop();
+}
+
+function shopBack() {
+  if (shopReturnTo === "garage") {
+    showGarage();
+  } else {
+    showTitle();
+  }
+}
+
+function renderShop() {
+  if (!els.screenShop) return;
+  const st = getIapState();
+  if (els.shopCash) els.shopCash.textContent = save.cash.toLocaleString();
+  if (els.shopStatus) {
+    if (st.statusText) {
+      els.shopStatus.textContent = st.statusText;
+      els.shopStatus.className = "shop-status " + (st.statusKind || "info");
+    } else {
+      els.shopStatus.className = "shop-status hidden";
+    }
+  }
+  if (els.btnShopRestore) els.btnShopRestore.disabled = st.busy;
+
+  const featured = IAP_PRODUCTS.filter((p) => p.category === "featured");
+  const cashPacks = IAP_PRODUCTS.filter((p) => p.category === "cash");
+  const skins = IAP_PRODUCTS.filter((p) => p.category === "skin");
+
+  const renderCard = (p, extraClass = "") => {
+    const owned = p.kind === "non_consumable" && (save.ownedIapProducts.includes(p.id) || isProductOwned(p.id));
+    const price = getProductPrice(p.id);
+    const skin = p.skinId ? getPremiumSkinById(p.skinId) : null;
+    const badgeText = owned ? "OWNED" : p.badge;
+    return `
+      <div class="shop-card ${extraClass} ${owned ? "owned" : ""}">
+        <div>
+          <div class="shop-card-top">
+            <span class="shop-card-icon">${p.icon}</span>
+            ${badgeText ? `<span class="shop-badge">${badgeText}</span>` : ""}
+          </div>
+          ${skin ? `<div class="shop-skin-swatch" style="background:${skin.swatchGradient}"></div>` : ""}
+          <div class="shop-card-title">${p.title}</div>
+          <div class="shop-card-sub">${p.subtitle}</div>
+        </div>
+        ${owned
+          ? (skin
+              ? `<button type="button" class="btn shop-buy-btn owned-btn" data-shop-equip="${skin.id}">✓ OWNED · EQUIP</button>`
+              : `<button type="button" class="btn shop-buy-btn owned-btn" disabled>✓ OWNED</button>`)
+          : `<button type="button" class="btn btn-primary shop-buy-btn" data-shop-buy="${p.id}" ${st.busy ? "disabled" : ""}>${price}</button>`}
+      </div>
+    `;
+  };
+
+  if (els.shopFeaturedGrid) els.shopFeaturedGrid.innerHTML = featured.map((p) => renderCard(p, "featured-card")).join("");
+  if (els.shopCashGrid) els.shopCashGrid.innerHTML = cashPacks.map((p) => renderCard(p)).join("");
+  if (els.shopSkinsGrid) els.shopSkinsGrid.innerHTML = skins.map((p) => renderCard(p)).join("");
+
+  els.screenShop.querySelectorAll("[data-shop-buy]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      audio.playClick();
+      handleIapPurchase(btn.dataset.shopBuy);
+    });
+  });
+  els.screenShop.querySelectorAll("[data-shop-equip]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      audio.playClick();
+      const skinId = btn.dataset.shopEquip;
+      const carId = save.selectedCar;
+      save.carSkin[carId] = skinId;
+      persist();
+      garageViewingCarId = carId;
+      garageTab = "paint";
+      showGarage();
+    });
+  });
+}
+
+if (els.btnOpenShop) {
+  els.btnOpenShop.addEventListener("click", () => { audio.playClick(); showShop("title"); });
+}
+if (els.btnGarageShop) {
+  els.btnGarageShop.addEventListener("click", () => { audio.playClick(); showShop("garage"); });
+}
+if (els.btnShopBack) {
+  els.btnShopBack.addEventListener("click", () => { audio.playClick(); shopBack(); });
+}
+if (els.btnShopRestore) {
+  els.btnShopRestore.addEventListener("click", async () => {
+    audio.playClick();
+    const res = await restoreIapPurchases();
+    if (res && Array.isArray(res.ownedProducts)) {
+      applyIapEntitlements(res.ownedProducts);
+    }
+    renderShop();
+  });
+}
+
+seedOwnedFromSave(save.ownedIapProducts);
+onIapChange((st) => {
+  if (st.ownedProducts && st.ownedProducts.length > 0) {
+    applyIapEntitlements(st.ownedProducts);
+  }
+  syncShopVisibility();
+});
+window.addEventListener("crucible-iap-consumable", (e) => {
+  const d = e.detail;
+  if (d && d.productId) {
+    grantCashPack(d.productId, d.transactionId);
+  }
+});
+initIap();
+syncShopVisibility();
+
 document.getElementById("btn-tournaments-back").addEventListener("click", () => { audio.playClick(); showTitle(); });
 document.getElementById("btn-tournaments-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tournaments"); });
 document.getElementById("btn-tracks-trophies").addEventListener("click", () => { audio.playClick(); showTrophies("tracks"); });
